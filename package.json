@@ -2,14 +2,17 @@
   "name": "5kill5",
   "private": true,
   "version": "0.1.0",
-  "description": "5KILL5 cloud skill manager and CLI sync client",
+  "description": "5KILL5 local agent workspace, rules, skills and deliverables",
   "type": "module",
   "scripts": {
     "web:dev": "node apps/web/server.mjs",
     "web:validate": "node scripts/validate-web.mjs",
     "web:validate:i18n": "node scripts/validate-i18n.mjs",
     "cli:validate": "node scripts/validate-cli.mjs",
-    "local:test": "node --test apps/local/schema.test.mjs",
+    "local:dev": "node apps/local/server/index.mjs",
+    "local:cli": "node apps/local/cli/index.mjs",
+    "local:test": "node --test apps/local/schema.test.mjs apps/local/service.test.mjs apps/local/rules.test.mjs",
+    "local:check": "node apps/local/local.check.mjs",
     "local:preview:check": "node apps/local/preview.check.mjs"
   }
 }

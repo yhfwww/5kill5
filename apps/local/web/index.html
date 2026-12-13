@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>5KILL5 · 本机工作台</title>
+  <link rel="stylesheet" href="/base.css">
+  <link rel="stylesheet" href="/local.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><span>5</span>5KILL5</div>
+    <nav aria-label="主导航" id="nav"></nav>
+    <div class="asideBottom"><b>本机开发版</b><p>技能仅供查看<br>产物仅保存索引</p><button data-action="lock">锁定工作台</button></div>
+  </aside>
+  <div class="workspace">
+    <header><div id="crumb">本机工作台</div><div class="buttons"><span class="local">本机模式</span><button data-action="refresh">刷新</button></div></header>
+    <main id="view"></main>
+  </div>
+  <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>

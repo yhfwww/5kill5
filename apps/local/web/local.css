@@ -1,0 +1,36 @@
+.brand span{display:grid;place-items:center;background:var(--green);color:white;border-radius:10px;width:34px;height:34px;font-weight:800}
+.login{max-width:520px;margin:8vh auto}
+.login h1{margin:8px 0}
+.login form{margin-top:24px}
+input[type=password],input[type=text],select{border:1px solid #cfd9d5;border-radius:8px;padding:10px;min-width:0;max-width:100%}
+form label:not(.check){display:block;margin:12px 0;font-weight:500}
+form label input:not([type=checkbox]),form label select{width:100%;margin:6px 0}
+form .buttons input[type=text]{margin:0;flex:1}
+form footer{margin-top:20px}
+.headline{margin-bottom:24px}
+h1,h2,h3,b,small,code,.row>div{overflow-wrap:anywhere;min-width:0}
+.row .buttons{flex:none}
+.row .link,.bar button{flex-shrink:0}
+.row .stack,.entry{gap:7px}
+.bar{flex-wrap:wrap}
+.grid{grid-template-columns:minmax(0,1.35fr) minmax(310px,1fr)}
+.grid .grid{grid-template-columns:1fr}
+section p+div.buttons{margin-top:20px}
+section .row:last-child{padding-bottom:4px}
+.headline select{max-width:min(55vw,360px)}
+.stack .row{flex-wrap:wrap}
+.entry{display:grid;min-width:0;align-items:start}
+.entry button{justify-self:start}
+.entry code{color:#536965}
+.warning,#error{color:#983522;font-size:13px;overflow-wrap:anywhere}
+dialog:has(.content){width:min(810px,94vw)}
+pre.content{max-height:55vh;overflow:auto;line-height:1.8}
+textarea.ruleText{height:46vh;font:14px/1.7 Consolas,"Microsoft YaHei UI",monospace;tab-size:2}
+.diff{max-height:50vh;overflow:auto;margin:16px 0}
+.diff pre{line-height:1.65;white-space:pre-wrap}
+#notice{max-width:85vw;width:max-content}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+nav button span{width:16px;text-align:center}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:1160px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.fields{grid-template-columns:1fr}nav button span{display:none}.row .buttons{flex:auto}.row{align-items:start}.login{margin-top:20px}}

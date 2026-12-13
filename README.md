@@ -2,7 +2,13 @@
 
 5KILL5 正在重构为 Windows 本地 Agent 项目管理台。用户手动指定项目与 Agent，在工具视图管理全局 AGENTS.md 和完整技能包，在项目中管理项目规则、各工具的推荐技能和经人工确认的产物。首批适配目标为 Codex 与 DSH。
 
-## 新版本设计预览
+## 本机开发版 · 规则编辑
+
+Windows 使用 Node.js 24.16 或更高的 24.x 版本。双击 [start-local.cmd](start-local.cmd) 或在仓库根执行 `npm.cmd run local:dev`。浏览器打开 [本机工作台](http://127.0.0.1:5515)，粘贴启动终端显示的管理码。保留终端窗口，按 Ctrl+C 停止。
+
+手动登记 Codex 或 DSH 后，可在「Agent 代理工具」编辑已有的全局 AGENTS.md，无需关联项目。项目规则从「项目规则」编辑。确认保存前展示差异，保存时备份原文。支持只读查看 SKILL.md、配置推荐技能、通过 CLI 提交产物建议并在网页确认收录。[操作说明与测试](apps/local/README.md)。
+
+## 独立设计预览
 
 在浏览器中打开 [apps/local/prototype/index.html](apps/local/prototype/index.html)。默认加载虚构项目，可点「体验首次使用」进入空白工作台。原型不读写真实项目，刷新后重置。SQLite 结构可独立测试，尚未接入页面。
 

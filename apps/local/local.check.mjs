@@ -1,0 +1,77 @@
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fixture } from './test-fixture.mjs';
+const { chromium }=createRequire(import.meta.url)('playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const fx=await fixture();
+try{
+  const page=await browser.newPage({viewport:{width:1366,height:900}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.setDefaultTimeout(4000);
+  const click=id=>page.locator('[data-action="'+id+'"]:visible').first().click();
+  const submit=op=>page.locator('form[data-op^="'+op+'"] button.primary,form[data-op="'+op+'"] button:not([type=button])').first().click();
+  const fill=(name,value)=>page.locator('[name="'+name+'"]').fill(value);
+  const has=text=>page.getByText(text,{exact:false}).first().waitFor();
+  await page.goto(fx.app.url);
+  await fill('admin',fx.app.admin);await submit('login');
+  await has('添加第一个项目');
+  await click('addProject');await fill('name','调研 · 出行数据');
+  await fill('path',join(fx.root,'项目 A'));await submit('projects');
+  await has('项目关联');
+  await click('addAgent');await fill('path',join(fx.root,'codex'));await submit('agents');
+  await submit('bind');
+  await has('权限与凭据');
+  const [b]=(await fx.manage('state')).bindings;
+  await click('access:'+b.id);
+  await page.check('[name="report"]');
+  await submit('access');
+  await has('本次授权凭据');
+  const key=await page.inputValue('#issued');
+  await click('close');
+  await click('rules');await has('AGENTS.md');await click('view:0');await has('项目要求');await click('close');
+  await click('tools');await has('技能包');await click('view:0');await has('全局核对 <em>原文</em>');
+  assert.equal(await page.locator('dialog em').count(),0);
+  assert.equal(await page.locator('dialog [data-action^="editRule:"]').count(),0);
+  await click('close');
+  const rulePath=fx.file('dsh/AGENTS.md','# DSH\n原始规则');
+  await click('addAgent');await page.selectOption('[name="kind"]','dsh');
+  await fill('path',join(fx.root,'dsh'));await submit('agents');
+  await has(rulePath);await click('editRule:1');
+  const next='# DSH\n编辑测试 <示例>';
+  await fill('text',next);await submit('planRule');await has('确认规则变更');
+  assert.equal(readFileSync(rulePath,'utf8'),'# DSH\n原始规则');
+  await click('backRule:1');assert.equal(await page.inputValue('[name="text"]'),next);
+  await submit('planRule');await has('确认规则变更');
+  if(process.env.PREVIEW_OUT)await page.screenshot({path:join(process.env.PREVIEW_OUT,'dsh-rule-edit.png')});
+  await submit('applyRule');await has('规则已保存');
+  assert.equal(readFileSync(rulePath,'utf8'),next);
+  await click('history:1');await page.getByRole('button',{name:'预览恢复'}).click();
+  await has('确认恢复规则');await submit('applyRule');await page.locator('dialog').waitFor({state:'hidden'});
+  assert.equal(readFileSync(rulePath,'utf8'),'# DSH\n原始规则');
+  await click('skills');await fill('names','review,写作');
+  await submit('recommendations');await has('同名待确认');await has('未发现');
+  const report={schema_version:1,project_id:b.project_id,tool:'codex',task_id:'ui',report_id:'ui',summary:'城市研究',
+    items:[{path:'outputs/中文 报告.md',kind:'deliverable',reason:'整理完成'}]};
+  assert.equal((await fx.post('agent/reports',report,key,null)).status,200);
+  await click('outputs');await has('整理完成');
+  const [item]=await fx.manage('items',{project:b.project_id});
+  await click('accepted:'+item.id);await has('已收录');
+  await page.reload();await has('已收录');
+  if(process.env.PREVIEW_OUT)await page.screenshot({path:join(process.env.PREVIEW_OUT,'real-workspace.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  for(const name of ['projects','rules','skills','tools','outputs']){
+    await click(name);
+    await page.waitForFunction(()=>!document.querySelector('main').innerText.includes('读取中'));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+name);
+  }
+  await click('projects');await click('unbind:'+b.id);await submit('unbind');await has('关联一个工具');
+  assert.equal((await fx.post('agent/reports',report,key,null)).status,403);
+  assert.deepEqual(errors,[]);
+  console.log('Local UI passed: browser, SQLite, filesystem, authorization, reports, review, reload and mobile');
+}finally{
+  await browser.close();
+  await fx.close();
+}
