@@ -1,7 +1,6 @@
 [workspace]
 members = [
-  "crates/5kill5-core",
-  "crates/5kill5-cli"
+  "crates/5kill5-core"
 ]
 resolver = "2"
 

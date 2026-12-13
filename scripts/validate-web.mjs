@@ -8,7 +8,8 @@ const requiredFiles = [
   "migrations/0001_initial.sql",
   "crates/5kill5-core/src/quality.rs",
   "crates/5kill5-core/src/distribution.rs",
-  "crates/5kill5-cli/src/main.rs"
+  "src/fivekill5_cli/main.py",
+  "src/fivekill5_cli/distribution.py"
 ];
 
 const requiredSelectors = [

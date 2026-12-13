@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "5kill5"
+version = "0.1.0"
+description = "5KILL5 Typer CLI for syncing published Skill releases to local Agent directories."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-only"
+dependencies = [
+  "typer>=0.21.1"
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0"
+]
+
+[project.scripts]
+5kill5 = "fivekill5_cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

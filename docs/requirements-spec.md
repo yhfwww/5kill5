@@ -145,8 +145,8 @@ Won't Have：
 
 - 时间：[待确认]
 - 预算：[待确认]
-- 初始技术形态：云端 Web 控制台 + Rust CLI 客户端。
-- 初始技术栈：Cloudflare Workers + D1 + R2 + Rust CLI。
+- 初始技术形态：云端 Web 控制台 + Python Typer CLI 客户端。
+- 初始技术栈：Cloudflare Workers + D1 + R2 + Python Typer CLI。
 - `v1.0.0` GUI 技术栈：Tauri 2、Rust、React、TypeScript、Tailwind CSS、shadcn/ui。
 - 团队：[待确认]，当前按单人或小团队可推进项目设计。
 - 商业策略：开源 CLI + 商业云。

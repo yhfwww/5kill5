@@ -7,6 +7,7 @@
   "scripts": {
     "web:dev": "node apps/web/server.mjs",
     "web:validate": "node scripts/validate-web.mjs",
-    "web:validate:i18n": "node scripts/validate-i18n.mjs"
+    "web:validate:i18n": "node scripts/validate-i18n.mjs",
+    "cli:validate": "node scripts/validate-cli.mjs"
   }
 }

@@ -8,8 +8,8 @@ This repository now contains a first implementation of the design documents in `
 - The Web console supports selectable Chinese and English UI text, persisted in local storage.
 - `services/api`: a Cloudflare Workers style API with D1/R2 bindings, Skill import, publishing, Pack/Profile creation, release manifest generation, device registration, and apply reports.
 - `migrations`: executable D1 schema for accounts, devices, skills, versions, packs, profiles, releases, quality findings, audit log, and a simple FTS table.
-- `crates/5kill5-core`: dependency-light Rust core for quality scanning, release manifest parsing, local plan/apply, conflict checks, managed-file state, and rollback.
-- `crates/5kill5-cli`: Rust CLI command surface for auth, device registration, targets, pull, plan, apply, status, rollback, and cache clearing.
+- `crates/5kill5-core`: dependency-light Rust core retained for the early core prototype.
+- `src/fivekill5_cli`: Python Typer CLI command surface for auth, device registration, targets, pull, plan, apply, status, rollback, and cache clearing.
 
 ## MVP Decisions Reflected in Code
 
@@ -41,7 +41,7 @@ Then open `http://127.0.0.1:5173`.
 ## CLI Smoke Flow
 
 ```bash
-cargo build -p 5kill5
+python -m pip install -e .
 5kill5 auth login
 5kill5 device register --name "Windows workstation"
 5kill5 targets set --agent codex --path "%USERPROFILE%\.codex\skills"
@@ -50,6 +50,8 @@ cargo build -p 5kill5
 5kill5 status --target ./tmp-skills
 5kill5 rollback --target ./tmp-skills
 ```
+
+Without installing the console script, run with `PYTHONPATH=src python -m fivekill5_cli ...`.
 
 ## Cloudflare Setup
 
@@ -62,10 +64,10 @@ Before production deployment, replace the placeholder `database_id` in `wrangler
 
 ## Known Follow-Up Work
 
-- Replace local CLI auth placeholders with the hosted Device Code token exchange.
+- Replace local Typer CLI auth placeholders with the hosted Device Code token exchange.
 - Add multipart Web upload and real ZIP extraction in the Worker import path.
 - Add object download support to CLI when a manifest references R2 objects without inline `content`.
-- Add automated integration tests once `cargo`, `wrangler`, and the package manager are available in the development environment.
+- Add automated integration tests once `wrangler` and the package manager are available in the development environment.
 
 # 中文版：5KILL5 MVP 实现说明
 
@@ -77,8 +79,8 @@ Before production deployment, replace the placeholder `database_id` in `wrangler
 - Web 控制台支持中文和英文界面文案切换，并持久化到本地存储。
 - `services/api`：Cloudflare Workers 风格 API，包含 D1/R2 绑定、Skill 导入、发布、Pack/Profile 创建、发布清单生成、设备注册和 apply 上报。
 - `migrations`：可执行的 D1 数据库 Schema，覆盖账号、设备、skills、versions、packs、profiles、releases、quality findings、audit log，以及一个简单的 FTS 表。
-- `crates/5kill5-core`：轻依赖 Rust 核心库，负责质量扫描、发布清单解析、本地 plan/apply、冲突检查、受管文件状态和 rollback。
-- `crates/5kill5-cli`：Rust CLI 命令入口，覆盖 auth、设备注册、目标路径、pull、plan、apply、status、rollback 和缓存清理。
+- `crates/5kill5-core`：保留早期轻依赖 Rust 核心原型。
+- `src/fivekill5_cli`：Python Typer CLI 命令入口，覆盖 auth、设备注册、目标路径、pull、plan、apply、status、rollback 和缓存清理。
 
 ## 代码中体现的 MVP 决策
 
@@ -110,7 +112,7 @@ npm run web:dev
 ## CLI 冒烟流程
 
 ```bash
-cargo build -p 5kill5
+python -m pip install -e .
 5kill5 auth login
 5kill5 device register --name "Windows workstation"
 5kill5 targets set --agent codex --path "%USERPROFILE%\.codex\skills"
@@ -119,6 +121,8 @@ cargo build -p 5kill5
 5kill5 status --target ./tmp-skills
 5kill5 rollback --target ./tmp-skills
 ```
+
+不安装控制台命令时，可以用 `PYTHONPATH=src python -m fivekill5_cli ...` 直接运行。
 
 ## Cloudflare 设置
 
@@ -131,7 +135,7 @@ wrangler dev
 
 ## 已知后续工作
 
-- 用托管 Device Code token exchange 替换本地 CLI auth 占位逻辑。
+- 用托管 Device Code token exchange 替换本地 Typer CLI auth 占位逻辑。
 - 在 Worker 导入路径中增加 multipart Web upload 和真实 ZIP 解压。
 - 当 manifest 引用 R2 object 且没有内联 `content` 时，为 CLI 增加对象下载支持。
-- 当开发环境具备 `cargo`、`wrangler` 和包管理器后，增加自动化集成测试。
+- 当开发环境具备 `wrangler` 和包管理器后，增加自动化集成测试。

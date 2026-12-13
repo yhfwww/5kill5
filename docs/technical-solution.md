@@ -13,7 +13,7 @@
 - 初始云端技术栈：Cloudflare Workers + D1 + R2，低成本验证；验证有效后再考虑迁移到自有服务器。
 - 云端数据库：D1 保存账号、设备、Skill 元数据、Pack 组合、Profile 绑定、发布版本和审计日志。
 - 对象存储：R2 保存完整 `SKILL.md`、assets、发布包和哈希校验数据。
-- CLI 客户端：Rust 实现，负责登录、设备注册、pull、plan、apply、status、rollback。
+- CLI 客户端：Python Typer 实现，负责登录、设备注册、pull、plan、apply、status、rollback；利用类型提示生成命令、参数和帮助信息。
 - 本地缓存：SQLite 或轻量文件缓存，仅保存 token、设备配置、发布 manifest、apply 记录和本地状态。
 - 本地分发：初始默认复制到 Agent 目录，后续提供 symlink/Junction 高级策略。
 - GUI：`v1.0.0` 稳定版本再使用 Tauri 2 + React + TypeScript 实现。
@@ -114,7 +114,8 @@ Local Agent Targets
       src/
   crates/
     5kill5-core/
-    5kill5-cli/
+  src/
+    fivekill5_cli/
     5kill5-agent-adapters/
   services/
     api/
@@ -127,8 +128,8 @@ Local Agent Targets
 
 - `apps/web` 是初始版本的云端 Web 控制台。
 - `services/api` 是 Cloudflare Workers API，可与 Web 同仓或独立部署。
-- `crates/5kill5-cli` 是初始版本客户端。
-- `crates/5kill5-core` 承载 CLI 与未来桌面端共用的本地分发、manifest、质量检查逻辑。
+- `src/fivekill5_cli` 是初始版本 Python Typer CLI 客户端。
+- `crates/5kill5-core` 保留为早期 Rust 核心原型；CLI MVP 的本地分发、manifest、质量检查逻辑先由 Python 包承载，后续桌面端可再评估是否抽取跨语言核心。
 - `apps/desktop` 作为 `v1.0.0` GUI 入口，首版可以只保留目录规划。
 - `5kill5-agent-adapters` 放 Codex、通用目录和未来 Claude Code/Cursor 适配器。
 
@@ -754,7 +755,7 @@ CLI 首发平台：
 - Codex 目标路径由用户手动填写；CLI 提供常见路径提示，不自动扫描或探测。
 - 每次 `apply` 前必须确认；MVP 不支持无人值守 apply。
 
-TUI 建议使用 Rust 生态的终端 UI 库实现，但不进入 MVP。首版先做稳定 CLI，TUI 作为 v1.0 或后续增强。
+TUI 建议优先评估 Python 生态的 Textual/Rich，与 Typer CLI 保持语言栈一致；但 TUI 不进入 MVP。首版先做稳定 CLI，TUI 作为 v1.0 或后续增强。
 
 ## 安全扫描规则草案
 
@@ -789,14 +790,15 @@ Prompt 注入风险模式：
 
 ## 测试策略
 
-### Rust 单元测试
+### Python CLI 单元测试
 
-- front matter 解析。
-- SemVer 校验。
+- Typer 命令注册和帮助输出。
+- Release manifest 解析。
 - SHA-256 计算。
-- Markdown 标题解析。
-- quality rule 匹配。
+- plan/apply/rollback 本地分发流程。
+- 受管文件 hash 冲突检测。
 - path normalization。
+- `typer.testing.CliRunner` 命令级测试。
 
 ### 集成测试
 
