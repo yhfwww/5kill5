@@ -13,26 +13,35 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
   const settings=(a)=>`<section>${heading('技能来源',link('sources:'+a.id,'修改来源'))}
     <h3>工具主目录</h3>${path(a.home_key)}
     <h3>共享主目录</h3>${a.shared_path?path(a.shared_path):'<p>未授权</p>'}
+    ${a.kind==='opencode'?'<h3>Claude 兼容主目录</h3>'+(a.claude_path?path(a.claude_path):'<p>未授权</p>'):''}
     <h3>自定义技能目录</h3>${JSON.parse(a.skill_dirs).map(path).join('')||'<p>未登记</p>'}
-    <div class="hint">共享来源仅需登记一次。DSH 自定义路径应与宿主配置一致，登记不会修改宿主配置。</div></section>`;
+    <div class="hint">自定义路径及顺序应与宿主配置一致，登记不会修改宿主配置。</div></section>`;
   function sourceForm(a){
     const shared=a?.shared_path||'';
     return `${textInput('shared','共享主目录（可选）',shared,false)}
       ${link('suggest','填入建议目录','link')}<small id="suggestPath">${escape(a?.kind==='dsh'?getState().defaults.dshShared:getState().defaults.shared)}</small>
+      <div id="openCodeOptions" ${a?.kind==='opencode'?'':'hidden'}>
+        <p>OpenCode v2 使用全局配置目录。共享主目录只检查 skills。授权 Claude 兼容目录后，也会在全局 AGENTS.md 缺失时查看 CLAUDE.md。</p>
+        ${textInput('claude','Claude 兼容主目录（可选）',a?.claude_path||'',false)}
+        ${link('suggestClaude','填入 Claude 目录','link')}<small>${escape(getState().defaults.claude)}</small>
+      </div>
       <label>自定义技能目录（每行一个绝对路径）<textarea name="custom" rows="3">${escape(a?JSON.parse(a.skill_dirs).join('\n'):'')}</textarea></label>
       <p>确认后读取所选主目录下的规则和 skills 及指定的自定义技能目录。留空的来源不会扫描。</p>`;
   }
   function capability(s){
+    if(s.user===null&&s.model!==null)return tag(s.model?'模型可见':'仅按 ID 加载');
     return s.model===null?'':tag('模型 '+(s.model?'允许':'关闭'))+tag('用户 '+(s.user?'允许':'关闭'));
   }
   function badges(s){
     return `<div class="tags">${tag(s.source+(s.rank?' · '+s.rank:''))}${tag(s.status,s.status==='预计生效'?'ok':s.status==='已发现'?'':'warn')}${capability(s)}</div>
+      ${s.displayName&&s.displayName!==s.name?`<small>显示名 · ${escape(s.displayName)}</small>`:''}
       ${s.issues?.length?`<small class="warning">${escape(s.issues.join('、'))}</small>`:''}`;
   }
   function toolsSkills(data,a){
     return `<section>${heading('技能包',link('sources:'+a.id,'修改来源','link'))}
       ${data.locations.map(l=>`<div class="skillRoot"><b>${escape(l.source)}</b> · ${escape(l.state)}${path(l.path)}</div>`).join('')}
       ${a.kind==='dsh'?'<p class="hint">按文件来源预计同层顺序。尚未接入 DSH 预设、插件及内置清单，无法验证最终生效项。</p>':''}
+      ${a.kind==='opencode'?'<p class="hint">OpenCode v2 按路径确定技能 ID。只按已授权目录预计生效顺序，未核实宿主开关、远程来源和运行时权限。</p>':''}
       ${data.warnings.map(w=>`<p class="warning">${escape(w)}</p>`).join('')}
       ${liveList(data.skills)} </section>`;
   }
@@ -106,7 +115,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
     if(preferred&&!targets.length)throw Error('未找到可用项目目录，请重新检查来源和工作目录');
     const multi=preferred&&getState().bindings.filter(b=>b.project_id===preferred.project).length>1;
     const first=preferred?targets.findIndex(t=>t.ref.binding===preferred.binding&&
-      (multi?t.source==='项目共享':t.kind==='codex'||t.source==='DSH 项目')):-1;
+      (multi?t.source==='项目共享':t.kind==='codex'||t.source==='DSH 项目'||t.source==='OpenCode 项目')):-1;
     dialog('选择安装目录',`<p>${preferred?'请选择当前项目的技能目录。':'选择已登记的技能目录，或指定新工具的目录。目标应直接容纳各个技能包。'}</p>
       <label>目标<select name="target" id="targetRoot">${preferred?'':option('custom','自定义目录 · 其他 Agent',true)}
       ${targets.map((t,i)=>option(i,t.label+' · '+t.source+' · '+t.path,first===i)).join('')}</select></label>
@@ -151,6 +160,10 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
     }
     if(['catalog','groups','saved'].includes(op)){tab=op;return render()}
     if(op==='tool'){toolsTab=id;return render()}
+    if(op==='suggestClaude'){
+      btn.closest('form').elements.claude.value=getState().defaults.claude;
+      return;
+    }
     if(op==='suggest'){
       const form=btn.closest('form');
       form.elements.shared.value=$('#suggestPath').textContent;
@@ -241,7 +254,10 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
   document.addEventListener('change',e=>{
     if(e.target.name==='pick')countSelection();
     if(e.target.id==='targetRoot')$('#customRoot').hidden=e.target.value!=='custom';
-    if(e.target.name==='kind')$('#suggestPath').textContent=e.target.value==='dsh'?getState().defaults.dshShared:getState().defaults.shared;
+    if(e.target.name==='kind'){
+      $('#suggestPath').textContent=e.target.value==='dsh'?getState().defaults.dshShared:getState().defaults.shared;
+      $('#openCodeOptions').hidden=e.target.value!=='opencode';
+    }
   });
   return {action,submit,shelf,sourceForm,toolTabs,toolsSkills,settings,badges,
     get toolPage(){return toolsTab}};

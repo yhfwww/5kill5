@@ -10,10 +10,12 @@ import { skillLibrary } from './library.mjs';
 import { resolveLocal } from './metadata.mjs';
 
 export const secret=()=>randomBytes(32).toString('base64url');
-const labels={codex:'Codex',dsh:'DSH'};
+const labels={codex:'Codex',dsh:'DSH',opencode:'OpenCode'};
 const defaults={
   codex:process.env.CODEX_HOME||path.join(homedir(),'.codex'),
   dsh:process.env.DSH_HOME||path.join(homedir(),'.dsh'),
+  opencode:path.join(process.env.XDG_CONFIG_HOME||path.join(homedir(),'.config'),'opencode'),
+  claude:path.join(homedir(),'.claude'),
   shared:path.join(homedir(),'.agents'),
   dshShared:process.env.DSH_AGENTS_HOME||path.join(homedir(),'.agents')
 };
@@ -28,15 +30,16 @@ export function workspace(db,dir){
   const binding=id=>get('SELECT * FROM active_bindings WHERE id=?',id);
   const editor=ruleEditor(db,dir,{binding,agent,project});
   const library=skillLibrary(db,dir,{binding,agent,project});
-  function sourceSettings(data,home){
+  function sourceSettings(data,home,kind){
     const shared=data.shared?directory(data.shared):null;
+    const claude=kind==='opencode'&&data.claude?directory(data.claude):null;
     requireValue(!shared||key(home)!==key(shared),'共享目录不能与工具主目录相同');
     const extra=data.custom||[];
     requireValue(Array.isArray(extra)&&extra.length<=20,'自定义目录最多 20 个');
     const roots=extra.map(directory);
-    const paths=[home,shared].filter(Boolean).map(root=>path.join(root,'skills')).concat(roots);
+    const paths=[home,shared,claude].filter(Boolean).map(root=>path.join(root,'skills')).concat(roots);
     requireValue(new Set(paths.map(key)).size===paths.length,'不能重复登记同一技能目录');
-    return [shared,JSON.stringify(roots)];
+    return [shared,JSON.stringify(roots),claude];
   }
   const recommended=id=>db.prepare('SELECT skill_name FROM skill_recommendations WHERE binding_id=? ORDER BY skill_name')
     .all(id).map(x=>x.skill_name);
@@ -59,17 +62,18 @@ export function workspace(db,dir){
         return p;
       }
       case 'agents':{
-        requireValue(Object.hasOwn(labels,data.kind),'仅支持 Codex 和 DSH');
+        requireValue(Object.hasOwn(labels,data.kind),'仅支持 Codex、DSH 和 OpenCode');
         const home=directory(data.path);
-        const a=db.prepare(`INSERT INTO agents(id,name,kind,home_key,shared_path,skill_dirs) VALUES(?,?,?,?,?,?)
-          ON CONFLICT(kind,home_key) DO UPDATE SET active=1,shared_path=excluded.shared_path,skill_dirs=excluded.skill_dirs WHERE active=0 RETURNING id`)
-          .get(id(),labels[data.kind],data.kind,home,...sourceSettings(data,home));
+        const a=db.prepare(`INSERT INTO agents(id,name,kind,home_key,shared_path,skill_dirs,claude_path) VALUES(?,?,?,?,?,?,?)
+          ON CONFLICT(kind,home_key) DO UPDATE SET active=1,shared_path=excluded.shared_path,skill_dirs=excluded.skill_dirs,
+          claude_path=excluded.claude_path WHERE active=0 RETURNING id`)
+          .get(id(),labels[data.kind],data.kind,home,...sourceSettings(data,home,data.kind));
         requireValue(a,'工具和目录已登记',409);
         return a;
       }
       case 'sources':{
         const a=agent(data.id);
-        db.prepare('UPDATE agents SET shared_path=?,skill_dirs=? WHERE id=?').run(...sourceSettings(data,a.home_key),a.id);
+        db.prepare('UPDATE agents SET shared_path=?,skill_dirs=?,claude_path=? WHERE id=?').run(...sourceSettings(data,a.home_key,a.kind),a.id);
         return {};
       }
       case 'library':case 'catalog':case 'skillDetails':case 'skillPlan':
@@ -144,7 +148,7 @@ export function workspace(db,dir){
     if(['rules','skills'].includes(data.type)){
       const view=projectFiles(p,b.kind,'.',data.type);
       const files=view[data.type].filter(x=>x.text.trim()&&
-        (data.type!=='skills'||b.kind!=='dsh'||(!x.issues.length&&!x.incomplete)));
+        (data.type!=='skills'||b.kind==='codex'||(!x.issues.length&&!x.incomplete)));
       return {...info,paths:files.map(x=>path.relative(p.root_path,x.path)),warnings:view.warnings};
     }
     if(['suggestions','artifacts'].includes(data.type)){

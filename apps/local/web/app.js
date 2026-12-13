@@ -242,7 +242,7 @@ async function action(btn){
   if(op==='open'){pid=id;cwd='.';page='projects';return render()}
   if(op==='addProject')return dialog('添加项目',textInput('name','项目名称')+textInput('path','项目绝对目录')+
     '<p>仅核对目录，不自动关联工具。</p>','projects','登记项目');
-  if(op==='addAgent')return dialog('添加 Agent',`<label>工具<select name="kind"><option value="codex">Codex</option><option value="dsh">DSH</option></select></label>
+  if(op==='addAgent')return dialog('添加 Agent',`<label>工具<select name="kind"><option value="codex">Codex</option><option value="dsh">DSH</option>${state.defaults.opencode?option('opencode','OpenCode'):''}</select></label>
     ${textInput('path','工具主目录',state.defaults.codex)}
     ${library?library.sourceForm():textInput('shared','共享主目录（可选，留空不读取）','',false)}`,'agents','登记工具');
   if(op==='view'){

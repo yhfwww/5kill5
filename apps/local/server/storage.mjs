@@ -8,14 +8,23 @@ export function openStore(dir){
   const db=new DatabaseSync(join(dir,'workspace.db'));
   try{
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2500');
-    const files=['001_workspace.sql','002_access.sql','003_library.sql'];
+    const files=['001_workspace.sql','002_access.sql','003_library.sql','004_opencode.sql'];
     const version=db.prepare('PRAGMA user_version').get().user_version;
     if(version>files.length)throw Error('数据库版本过高，请升级管理台');
     if(version>0&&version<files.length){
       db.prepare('VACUUM INTO ?').run(join(dir,'before-v'+version+'-'+randomUUID()+'.db'));
     }
     for(const file of files.slice(version)){
-      db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
+      const sql=readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8');
+      if(file!=='004_opencode.sql'){db.exec(sql);continue}
+      // Keep views, triggers and dependent IDs intact while widening the kind constraint.
+      db.exec('PRAGMA foreign_keys=OFF; PRAGMA legacy_alter_table=ON');
+      try{
+        transaction(db,()=>{
+          db.exec(sql);
+          if(db.prepare('PRAGMA foreign_key_check').get())throw Error('升级后数据关联不完整，已回滚');
+        });
+      }finally{db.exec('PRAGMA legacy_alter_table=OFF; PRAGMA foreign_keys=ON')}
     }
     return db;
   }catch(error){db.close();throw error}

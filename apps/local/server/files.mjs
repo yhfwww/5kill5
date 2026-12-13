@@ -2,6 +2,7 @@ import { lstatSync, realpathSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { metadata,resolveLocal } from './metadata.mjs';
+import { inspectOpenCode } from './opencode.mjs';
 
 export class Failure extends Error {
   constructor(message,status=422){super(message);this.status=status}
@@ -58,7 +59,7 @@ function locate(root,relative,dir=false){
 export function artifact(root,relative){
   try{
     const segments=parts(relative);
-    requireValue(!segments.some(p=>/^(?:\.git|\.codex|\.dsh|\.agents|\.ssh|\.env(?:\..*)?)$/i.test(p)),
+    requireValue(!segments.some(p=>/^(?:\.git|\.codex|\.dsh|\.opencode|\.claude|\.agents|\.ssh|\.env(?:\..*)?)$/i.test(p)),
       '请勿提交工具配置或私密文件');
     const file=locate(root,relative);
     requireValue(lstatSync(file).size<=32*1024*1024,'当前仅支持 32 MiB 以内的产物');
@@ -77,6 +78,7 @@ function textFile(root,relative){
   return {path:file,text:new TextDecoder('utf-8',{fatal:true}).decode(bytes),digest:hash(bytes)};
 }
 const explanation=e=>e instanceof Failure?e.message:'无法读取或文件编码不支持';
+const reader={locate,textFile,identify:file=>hash(key(file)),explanation};
 function inspect(root,dirs,kind,global,scope='all',source='user'){
   const rules=[],skills=[],warnings=[],locations=[];
   const codex=kind==='codex';
@@ -146,6 +148,7 @@ export function projectFiles(project,kind,cwd='.',scope='all'){
   const dirs=['.'];
   for(const part of parts(cwd))dirs.push(path.join(dirs.at(-1),part));
   try{locate(project.root_path,cwd,true)}catch{throw new Failure('工作目录无效或不可读')}
+  if(kind==='opencode')return inspectOpenCode({project,dirs,scope},reader);
   if(kind!=='dsh'||scope==='rules')return inspect(project.root_path,dirs,kind,false,scope);
   const result=inspect(dshRoot(project,cwd),['.'],kind,false,'skills');
   if(scope==='all'){
@@ -156,6 +159,7 @@ export function projectFiles(project,kind,cwd='.',scope='all'){
   return result;
 }
 export function globalFiles(agent,scope='all'){
+  if(agent.kind==='opencode')return inspectOpenCode({agent,scope},reader);
   const view=inspect(agent.home_key,['.'],agent.kind,true,scope);
   if(agent.shared_path){
     if(scope==='rules'&&agent.kind==='codex')return view;

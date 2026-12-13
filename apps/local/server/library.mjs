@@ -23,6 +23,11 @@ function ids(list){
 
 export function skillLibrary(db,dir,{agent,project,binding}){
   const plans=new Map();
+  // v3 used only the content hash. In OpenCode identical bytes can define different IDs.
+  const namedId=(digest,name)=>hash(JSON.stringify([digest,name]));
+  function savedId({id,name}){
+    return db.prepare('SELECT 1 FROM saved_skills WHERE id=? AND name=?').get(id,name)?id:namedId(id,name);
+  }
   function saved(){
     return db.prepare('SELECT *,file_count AS files FROM saved_skills ORDER BY created_at DESC,rowid DESC').all();
   }
@@ -35,11 +40,12 @@ export function skillLibrary(db,dir,{agent,project,binding}){
     requireValue(info,'此收藏版本已不存在',404);
     const entries=db.prepare('SELECT entry,contents FROM saved_files WHERE skill_id=? ORDER BY entry').all(id);
     const bundle=manifest(info.layout,entries);
-    requireValue(bundle.id===id,'收藏完整性校验失败，已停止安装',409);
+    requireValue(bundle.id===id||namedId(bundle.id,info.name)===id,'收藏完整性校验失败，已停止安装',409);
     return {...info,...bundle};
   }
   function keep(bundle){
-    const {id,name,version,description,layout,origin,bytes,files,entries}=bundle;
+    const {name,version,description,layout,origin,bytes,files,entries}=bundle;
+    const id=savedId(bundle);
     const result=db.prepare('INSERT INTO saved_skills(id,name,version,description,layout,origin,bytes,file_count) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')
       .run(id,name,version,description,layout,origin,bytes,files);
     if(result.changes){
@@ -92,7 +98,8 @@ export function skillLibrary(db,dir,{agent,project,binding}){
         const live=file.live;
         const {text,...fields}=file;
         const row=all.get(live)||{...fields,live,consumers:[]};
-        row.consumers.push({label,kind:a.kind,agent:a.id,project:p?.id,source:file.source,
+        if(a.kind==='opencode')Object.assign(row,fields);
+        row.consumers.push({label,kind:a.kind,agent:a.id,project:p?.id,source:file.source,name:file.name,displayName:file.displayName,
           rank:file.rank,status:file.status,issues:file.issues,model:file.model,user:file.user});
         all.set(live,row);
       }
@@ -116,7 +123,7 @@ export function skillLibrary(db,dir,{agent,project,binding}){
   function entry(data){
     const bundle=data.live?readBundle(requireLive(inventory(data.context||{}),data.live)):load(data.id);
     const text=new TextDecoder('utf-8',{fatal:true}).decode(bundle.entries.find(e=>e.entry==='SKILL.md').contents);
-    return {...summary(bundle),text,entries:bundle.entries.map(e=>({name:e.entry,size:e.contents?.length??null}))};
+    return {...summary(bundle),id:data.live?savedId(bundle):data.id,text,entries:bundle.entries.map(e=>({name:e.entry,size:e.contents?.length??null}))};
   }
   function requireLive(scan,id){
     const file=scan.rows.find(f=>f.live===id);
@@ -133,12 +140,14 @@ export function skillLibrary(db,dir,{agent,project,binding}){
     requireValue(ref?.agent&&ref.root,'请选择目标目录');
     const a=agent(ref.agent);
     if(ref.binding)requireValue(binding(ref.binding).agent_id===a.id,'项目关联已变化',409);
-    const {targets}=inventory(ref);
+    const {targets,rows}=inventory(ref);
     const found=targets.find(t=>t.ref.root===ref.root&&t.ref.binding===ref.binding);
     requireValue(found,'安装目录已变化或不再授权',409);
-    if(!ref.binding)directory(found.source==='用户共享'?a.shared_path:found.source==='自定义'?found.path:a.home_key);
+    if(!ref.binding)directory(found.source==='用户共享'?a.shared_path:found.source==='Claude 兼容'?a.claude_path:
+      found.source==='自定义'?found.path:a.home_key);
     requireValue(!protectedPath(found.path),'系统或插件托管目录只读');
-    return {...found,path:destination(found.path,dir)};
+    const existing=a.kind==='opencode'?rows.filter(row=>contains(found.path,row.path)).map(row=>({name:row.name,path:row.path})):[];
+    return {...found,path:destination(found.path,dir),existing};
   }
 
   function prepare(data){
@@ -159,22 +168,33 @@ export function skillLibrary(db,dir,{agent,project,binding}){
       requireValue(total<=128*1024*1024,'请分批处理，单次上限 128 MiB');
       const info={...summary(bundle),source,consumers:file?.consumers||[]};
       if(operation==='collect'){
-        const exists=db.prepare('SELECT 1 FROM saved_skills WHERE id=?').get(bundle.id);
-        info.status=exists||seen.has(bundle.id)?'已收藏':'待收藏';
-        seen.add(bundle.id);
+        info.id=savedId(bundle);
+        const exists=db.prepare('SELECT 1 FROM saved_skills WHERE id=?').get(info.id);
+        info.status=exists||seen.has(info.id)?'已收藏':'待收藏';
+        seen.add(info.id);
       }else if(operation==='uninstall'){
         info.status='待卸载';
         const packRoot=file.layout==='bundle'?path.dirname(file.path):file.path;
         const protectedRoots=[path.resolve(dir),...scan.locations.map(l=>l.path),
           ...db.prepare('SELECT root_path FROM projects').all().map(p=>p.root_path),
-          ...db.prepare('SELECT home_key,shared_path FROM agents').all().flatMap(a=>[a.home_key,a.shared_path].filter(Boolean))];
+          ...db.prepare('SELECT home_key,shared_path,claude_path FROM agents').all().flatMap(a=>[a.home_key,a.shared_path,a.claude_path].filter(Boolean))];
         requireValue(!protectedRoots.some(root=>contains(packRoot,root)),'技能包含已登记目录或工作台数据，禁止卸载');
       }else{
+        if(!file)info.id=source;
+        if(target.kind==='opencode'){
+          bundle.name=bundle.layout==='flat'?path.basename(bundle.origin).replace(/\.md$/i,''):path.basename(path.dirname(bundle.origin));
+          info.name=bundle.name;
+        }
         const name=bundle.name.toLowerCase();
         if(file?.layout==='bundle')requireValue(!contains(path.dirname(file.path),target.path),'不能将技能复制到自身内部');
         requireValue(!seen.has(name),'同名技能请只选择一个版本');
         seen.add(name);
         Object.assign(info,inspectTarget(target.path,bundle));
+        const collision=target.existing?.find(entry=>entry.name===bundle.name);
+        if(collision&&info.status==='待安装'){
+          info.status='同名冲突';
+          info.target=collision.path;
+        }
         if(target.kind){
           const entry=bundle.entries.find(e=>e.entry==='SKILL.md');
           const checks=metadata(new TextDecoder().decode(entry.contents),bundle.name,target.kind);
@@ -183,6 +203,7 @@ export function skillLibrary(db,dir,{agent,project,binding}){
       }
       return {info,bundle,file};
     });
+    if(target)delete target.existing;
     return {rows,target};
   }
   function plan(data){

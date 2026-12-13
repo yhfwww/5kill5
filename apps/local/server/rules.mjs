@@ -40,13 +40,13 @@ export function ruleEditor(db,dir,{binding,agent,project}){
     const file=view.rules.find(f=>f.ruleId===ruleId);
     requireValue(file&&file.digest===digest,conflict,409);
     if(scope==='project'){
-      const roots=db.prepare('SELECT home_key,shared_path FROM agents WHERE active=1').all();
+      const roots=db.prepare('SELECT home_key,shared_path,claude_path FROM agents WHERE active=1').all();
       const folder=dirname(file.path);
       const under=root=>{
         const rel=relative(key(root),key(folder));
         return !rel||(!rel.startsWith('..')&&!/^[A-Za-z]:/.test(rel));
       };
-      requireValue(!roots.some(a=>under(a.home_key)||(a.shared_path&&under(a.shared_path))),
+      requireValue(!roots.some(a=>[a.home_key,a.shared_path,a.claude_path].some(root=>root&&under(root))),
         '全局目录中的规则请从 Agent 代理工具编辑');
     }
     const bytes=readFileSync(file.path);

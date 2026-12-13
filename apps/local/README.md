@@ -7,11 +7,26 @@
 在 Windows 装有 Node.js 24.16 的电脑上，双击仓库根目录的 [start-local.cmd](../../start-local.cmd)。缺少 YAML 解析依赖时，脚本会调用 npm 安装。也可以先在仓库根目录运行 `npm.cmd install --ignore-scripts`，之后运行 `npm.cmd run local:dev`。依赖就绪后，收藏和恢复支持离线操作。
 
 1. 浏览器访问 [http://127.0.0.1:5515](http://127.0.0.1:5515)。输入启动终端本次生成的管理码。关闭标签页后需重新输入，服务每次启动都会更换管理码。不要将管理码交给 Agent。
-2. 添加一个已有项目的绝对目录。在「Agent 代理工具」登记 Codex 或 DSH 的主目录，例如 `C:\Users\你的用户名\.codex`。如需共享技能，另填 `C:\Users\你的用户名\.agents`。留空不会读取该用户级共享目录。
+2. 添加一个已有项目的绝对目录。在「Agent 代理工具」登记 Codex、DSH 或 OpenCode 的主目录，例如 `C:\Users\你的用户名\.codex`。如需共享技能，另填 `C:\Users\你的用户名\.agents`。留空不会读取该用户级共享目录。
 3. 项目页选择已登记工具并关联。查看项目规则时可输入项目内相对工作目录，例如 `src`。工具页显示全局来源。项目技能在「推荐技能」页查看，推荐名称按关联保存。
 4. 进入「权限与凭据」，按需分别打开只读查询和完工上报。复制页面给出的 PowerShell 命令到准备用于该项目的终端，再按提示输入一次性显示的凭据。保存权限会使旧凭据失效，解绑、移出管理也会撤销授权。
 5. 只在这个终端中运行 CLI 或启动对应工具。不要把凭据写进项目、规则、聊天、截图或共享配置。凭据只证明绑定范围，不能验证宿主进程身份。
-6. 按 Ctrl+C 停止服务。默认数据目录为 `%LOCALAPPDATA%\5kill5\local-v1`，可在启动前设置 `FIVEKILL5_DATA` 和 `FIVEKILL5_PORT`。v1 或 v2 数据库升级到 v3 前会在原目录生成备份。索引、正文、附件均未加密，请勿把数据目录放入项目或共享盘。
+6. 按 Ctrl+C 停止服务。默认数据目录为 `%LOCALAPPDATA%\5kill5\local-v1`，可在启动前设置 `FIVEKILL5_DATA` 和 `FIVEKILL5_PORT`。旧数据库升级到 v4 前会在原目录生成备份。索引、正文、附件均未加密，请勿把数据目录放入项目或共享盘。
+
+## 接入 OpenCode
+
+在「Agent 代理工具 → 添加 Agent」选择 OpenCode。工具主目录填已有的全局配置目录，默认 `C:\Users\你的用户名\.config\opencode`。设置了 `XDG_CONFIG_HOME` 时建议路径使用其下的 `opencode`，可按实际安装调整。保存前不会自动登记工具。
+
+| 用途 | 管理范围 |
+|---|---|
+| 全局规则 | 主目录中的 AGENTS.md 可预览、编辑、备份和恢复。若文件缺失且已授权 Claude 兼容主目录，会只读展示其中的 CLAUDE.md |
+| 全局技能 | 主目录下的 skills。用户级 `.agents`、`.claude` 分别授权，均填主目录。自定义技能目录直接填写，并按宿主配置顺序排列 |
+| 项目规则 | 从当前工作目录逐层向上到登记根，每层优先 AGENTS.md，缺失时只读展示 CLAUDE.md |
+| 项目技能 | 逐层检查 `.opencode/skills`、`.agents/skills` 和 `.claude/skills`。只关联 OpenCode 时默认下发到登记根的 `.opencode/skills`，多工具项目默认 `.agents/skills` |
+
+按 [OpenCode v2 规则](https://opencode.ai/docs/rules/) 和 [技能文档](https://opencode.ai/docs/skills/) 识别本机文件。技能 ID 取目录名或根级 Markdown 文件名，推荐清单使用 ID。文件头中的 name 作为显示名。分组目录可嵌套，遇到 SKILL.md 就停止向下查找。收藏后恢复到目标根的同 ID 目录或单文件，保留包内结构，不重建外部分组。
+
+只检查授权范围。未解析宿主禁用开关、远程来源、服务进程环境或会话权限。界面上的预计生效结果请在实际宿主中复核。工具移出管理后，已有收藏继续保留。
 
 ## 全局技能收藏与恢复
 
