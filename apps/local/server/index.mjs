@@ -10,6 +10,8 @@ import { Failure,requireValue } from './files.mjs';
 const assets=new Map([
   ['/', ['web/index.html','text/html']],
   ['/app.js',['web/app.js','text/javascript']],
+  ['/library.js',['web/library.js','text/javascript']],
+  ['/library.css',['web/library.css','text/css']],
   ['/base.css',['prototype/style.css','text/css']],
   ['/local.css',['web/local.css','text/css']]
 ]);

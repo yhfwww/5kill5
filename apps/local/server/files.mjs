@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { metadata,resolveLocal } from './metadata.mjs';
 
 export class Failure extends Error {
   constructor(message,status=422){super(message);this.status=status}
@@ -76,7 +77,7 @@ function textFile(root,relative){
   return {path:file,text:new TextDecoder('utf-8',{fatal:true}).decode(bytes),digest:hash(bytes)};
 }
 const explanation=e=>e instanceof Failure?e.message:'无法读取或文件编码不支持';
-function inspect(root,dirs,kind,global,scope='all'){
+function inspect(root,dirs,kind,global,scope='all',source='user'){
   const rules=[],skills=[],warnings=[],locations=[];
   const codex=kind==='codex';
   for(const dir of dirs){
@@ -93,10 +94,13 @@ function inspect(root,dirs,kind,global,scope='all'){
       }catch(e){if(e.code!=='ENOENT')warnings.push(relative+' · '+explanation(e))}
     }
     if(scope==='rules')continue;
-    const folders=global?['skills']:codex?['.agents/skills']:dir==='.'?['.dsh/skills','.agents/skills']:[];
+    const folders=global?[source==='custom'?'.':'skills']:codex?['.agents/skills']:dir==='.'?['.dsh/skills','.agents/skills']:[];
     for(const folder of folders){
       const relative=path.join(dir,folder);
-      const location={path:path.join(root,relative),state:'未找到'};
+      const [label,rank]=global?
+        source==='custom'?['自定义',300]:source==='shared'?['用户共享',500]:[codex?'Codex 登记目录':'DSH 全局',400]:
+        folder.startsWith('.dsh')?['DSH 项目',100]:['项目共享',200];
+      const location={path:path.join(root,relative),state:'未找到',source:label,rank:codex?null:rank};
       locations.push(location);
       let entries;
       try{
@@ -106,6 +110,7 @@ function inspect(root,dirs,kind,global,scope='all'){
         if(e.code!=='ENOENT')location.state=explanation(e);
         continue;
       }
+      const found=[];
       for(const item of entries){
         if(item.name.startsWith('.'))continue;
         const part=item.isDirectory()?path.join(item.name,'SKILL.md'):
@@ -113,29 +118,57 @@ function inspect(root,dirs,kind,global,scope='all'){
         if(!part)continue;
         try{
           const file=textFile(root,path.join(relative,part));
-          const header=file.text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1]||'';
-          const name=header.match(/^name:[ \t]*["']?([^"'\r\n]+)["']?[ \t]*$/m)?.[1]?.trim()||item.name.replace(/\.md$/i,'');
-          skills.push({name,...file});
-        }catch(e){if(e.code!=='ENOENT')warnings.push(part+' · '+explanation(e))}
+          const info=metadata(file.text,item.name.replace(/\.md$/i,''),kind);
+          found.push({...file,...info,live:hash(key(file.path)),source:label,rank:location.rank,layout:item.isDirectory()?'bundle':'flat'});
+        }catch(e){
+          if(e.code!=='ENOENT'){
+            warnings.push(part+' · '+explanation(e));
+            if(!codex)location.state='来源异常';
+          }
+        }
       }
+      for(const s of found)skills.push({...s,incomplete:location.state==='来源异常'});
     }
   }
-  return {rules,skills,locations,warnings};
+  return {rules,skills:resolveLocal(skills,kind),locations,warnings};
+}
+export function dshRoot(project,cwd='.'){
+  const segments=parts(cwd);
+  const active=locate(project.root_path,cwd,true);
+  for(let n=segments.length;n>=0;n--){
+    const dir=path.join(project.root_path,...segments.slice(0,n));
+    if(lstatSync(path.join(dir,'.git'),{throwIfNoEntry:false}))return dir;
+  }
+  return active;
 }
 export function projectFiles(project,kind,cwd='.',scope='all'){
   requireValue(['skills','rules','all'].includes(scope),'未知读取范围');
   const dirs=['.'];
   for(const part of parts(cwd))dirs.push(path.join(dirs.at(-1),part));
   try{locate(project.root_path,cwd,true)}catch{throw new Failure('工作目录无效或不可读')}
-  return inspect(project.root_path,dirs,kind,false,scope);
+  if(kind!=='dsh'||scope==='rules')return inspect(project.root_path,dirs,kind,false,scope);
+  const result=inspect(dshRoot(project,cwd),['.'],kind,false,'skills');
+  if(scope==='all'){
+    const rules=inspect(project.root_path,dirs,kind,false,'rules');
+    result.rules=rules.rules;
+    result.warnings.push(...rules.warnings);
+  }
+  return result;
 }
 export function globalFiles(agent,scope='all'){
   const view=inspect(agent.home_key,['.'],agent.kind,true,scope);
   if(agent.shared_path){
     if(scope==='rules'&&agent.kind==='codex')return view;
-    const shared=inspect(agent.shared_path,['.'],agent.kind,true,agent.kind==='codex'?'skills':scope);
+    const shared=inspect(agent.shared_path,['.'],agent.kind,true,agent.kind==='codex'?'skills':scope,'shared');
     for(const k of ['locations','warnings','skills'])view[k].push(...shared[k]);
     if(agent.kind==='dsh')view.rules.push(...shared.rules);
+  }
+  if(scope!=='rules'){
+    for(const folder of JSON.parse(agent.skill_dirs||'[]')){
+      const extra=inspect(folder,['.'],agent.kind,true,'skills','custom');
+      for(const k of ['locations','warnings','skills'])view[k].push(...extra[k]);
+    }
+    view.skills=resolveLocal([...new Map(view.skills.map(s=>[key(s.path),s])).values()],agent.kind);
   }
   return view;
 }

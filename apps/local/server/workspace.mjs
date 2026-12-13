@@ -6,13 +6,16 @@ import { directory,field,hash,key,projectFiles,globalFiles,requireValue,Failure 
 import { listItems,review,submit } from './artifacts.mjs';
 import { transaction } from './storage.mjs';
 import { ruleEditor } from './rules.mjs';
+import { skillLibrary } from './library.mjs';
+import { resolveLocal } from './metadata.mjs';
 
 export const secret=()=>randomBytes(32).toString('base64url');
 const labels={codex:'Codex',dsh:'DSH'};
 const defaults={
   codex:process.env.CODEX_HOME||path.join(homedir(),'.codex'),
   dsh:process.env.DSH_HOME||path.join(homedir(),'.dsh'),
-  shared:path.join(homedir(),'.agents')
+  shared:path.join(homedir(),'.agents'),
+  dshShared:process.env.DSH_AGENTS_HOME||path.join(homedir(),'.agents')
 };
 export function workspace(db,dir){
   function get(sql,value){
@@ -24,6 +27,17 @@ export function workspace(db,dir){
   const agent=id=>get('SELECT * FROM agents WHERE id=? AND active=1',id);
   const binding=id=>get('SELECT * FROM active_bindings WHERE id=?',id);
   const editor=ruleEditor(db,dir,{binding,agent,project});
+  const library=skillLibrary(db,dir,{binding,agent,project});
+  function sourceSettings(data,home){
+    const shared=data.shared?directory(data.shared):null;
+    requireValue(!shared||key(home)!==key(shared),'共享目录不能与工具主目录相同');
+    const extra=data.custom||[];
+    requireValue(Array.isArray(extra)&&extra.length<=20,'自定义目录最多 20 个');
+    const roots=extra.map(directory);
+    const paths=[home,shared].filter(Boolean).map(root=>path.join(root,'skills')).concat(roots);
+    requireValue(new Set(paths.map(key)).size===paths.length,'不能重复登记同一技能目录');
+    return [shared,JSON.stringify(roots)];
+  }
   const recommended=id=>db.prepare('SELECT skill_name FROM skill_recommendations WHERE binding_id=? ORDER BY skill_name')
     .all(id).map(x=>x.skill_name);
   function manage(op,data){
@@ -33,7 +47,7 @@ export function workspace(db,dir){
         agents:db.prepare('SELECT * FROM agents WHERE active=1 ORDER BY rowid').all(),
         bindings:db.prepare(`SELECT b.*,k.binding_id IS NOT NULL AS has_key FROM active_bindings b
           LEFT JOIN binding_keys k ON k.binding_id=b.id`).all().map(b=>({...b,recommended:recommended(b.id)})),
-        defaults,ruleEditing:true
+        defaults,ruleEditing:true,skillLibrary:true
       };
       case 'projects':{
         const root=directory(data.path);
@@ -47,14 +61,19 @@ export function workspace(db,dir){
       case 'agents':{
         requireValue(Object.hasOwn(labels,data.kind),'仅支持 Codex 和 DSH');
         const home=directory(data.path);
-        const shared=data.shared?directory(data.shared):null;
-        requireValue(!shared||key(home)!==key(shared),'共享目录不能与工具主目录相同');
-        const a=db.prepare(`INSERT INTO agents(id,name,kind,home_key,shared_path) VALUES(?,?,?,?,?)
-          ON CONFLICT(kind,home_key) DO UPDATE SET active=1,shared_path=excluded.shared_path WHERE active=0 RETURNING id`)
-          .get(id(),labels[data.kind],data.kind,home,shared);
+        const a=db.prepare(`INSERT INTO agents(id,name,kind,home_key,shared_path,skill_dirs) VALUES(?,?,?,?,?,?)
+          ON CONFLICT(kind,home_key) DO UPDATE SET active=1,shared_path=excluded.shared_path,skill_dirs=excluded.skill_dirs WHERE active=0 RETURNING id`)
+          .get(id(),labels[data.kind],data.kind,home,...sourceSettings(data,home));
         requireValue(a,'工具和目录已登记',409);
         return a;
       }
+      case 'sources':{
+        const a=agent(data.id);
+        db.prepare('UPDATE agents SET shared_path=?,skill_dirs=? WHERE id=?').run(...sourceSettings(data,a.home_key),a.id);
+        return {};
+      }
+      case 'library':case 'catalog':case 'skillDetails':case 'skillPlan':
+      case 'skillApply':case 'saveGroup':case 'removeSaved':return library(op,data);
       case 'removeProject':
         db.prepare("UPDATE projects SET status='removed' WHERE id=?").run(project(data.id).id);
         return {};
@@ -99,7 +118,14 @@ export function workspace(db,dir){
       case 'ruleHistory':return editor.history(data);
       case 'inspect':{
         const b=binding(data.id);
-        return projectFiles(project(b.project_id),b.kind,data.cwd,data.scope);
+        const result=projectFiles(project(b.project_id),b.kind,data.cwd,data.scope);
+        if(data.scope==='skills'){
+          const global=globalFiles(agent(b.agent_id),'skills');
+          const skills=resolveLocal([...result.skills,...global.skills],b.kind);
+          result.candidates=skills.map(({text,...info})=>info);
+          result.warnings.push(...global.warnings);
+        }
+        return result;
       }
       case 'items':return listItems(db,project(data.project));
       case 'reviews':return review(db,project(data.project),data);
@@ -117,7 +143,9 @@ export function workspace(db,dir){
     if(data.type==='recommendations')return {...info,names:recommended(b.id)};
     if(['rules','skills'].includes(data.type)){
       const view=projectFiles(p,b.kind,'.',data.type);
-      return {...info,paths:view[data.type].filter(x=>x.text.trim()).map(x=>path.relative(p.root_path,x.path)),warnings:view.warnings};
+      const files=view[data.type].filter(x=>x.text.trim()&&
+        (data.type!=='skills'||b.kind!=='dsh'||(!x.issues.length&&!x.incomplete)));
+      return {...info,paths:files.map(x=>path.relative(p.root_path,x.path)),warnings:view.warnings};
     }
     if(['suggestions','artifacts'].includes(data.type)){
       return {...info,items:listItems(db,p).filter(x=>(x.decision==='accepted')===(data.type==='artifacts'))

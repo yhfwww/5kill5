@@ -7,10 +7,10 @@ const empty=text=>`<div class="empty">${text}</div>`;
 const option=(value,text,selected=false)=>`<option value="${escape(value)}" ${selected?'selected':''}>${escape(text)}</option>`;
 const check=(name,text,selected=false)=>`<label class="check"><input type="checkbox" name="${name}" ${selected?'checked':''}>${text}</label>`;
 const textInput=(name,title,value='',required=true)=>`<label>${title}<input type="text" name="${name}" value="${escape(value)}" ${required?'required':''}></label>`;
-const tabs={projects:'项目',rules:'项目规则',skills:'推荐技能',outputs:'产物',tools:'Agent 代理工具'};
+const tabs={projects:'项目',rules:'项目规则',skills:'推荐技能',outputs:'产物',tools:'Agent 代理工具',library:'全局技能收藏'};
 const view=$('#view'),modal=$('#modal');
 let admin=sessionStorage.getItem('admin'),state,page='projects',pid,aid,cwd='.',timer,renderId=0;
-let files=[];
+let files=[],library;
 const project=()=>state.projects.find(p=>p.id===pid);
 const tool=id=>state.agents.find(a=>a.id===id);
 const bindings=()=>state.bindings.filter(b=>b.project_id===pid);
@@ -56,9 +56,10 @@ function fileList(entries,collection,context){
   return entries.map(file=>{
     const ref=context&&file.ruleId?{...context,ruleId:file.ruleId,digest:file.digest}:null;
     const index=files.push({...file,ref})-1;
-    const controls=ref?button('editRule:'+index,'编辑','primary')+button('history:'+index,'备份','link'):'';
+    const controls=ref?button('editRule:'+index,'编辑','primary')+button('history:'+index,'备份','link'):
+      library&&file.live?button(context?.binding?'lib-projectCollect:'+file.live+':'+context.binding:'lib-collect:'+file.live,'☆ 收藏','link'):'';
     return `<div class="row"><div class="entry"><b>${escape(file.name||file.path.split(/[\\/]/).pop())}</b>
-      <code>${escape(file.path)}</code></div><div class="buttons">${button('view:'+index,'查看')}${controls}</div></div>`;
+      <code>${escape(file.path)}</code>${library&&file.live?library.badges(file):''}</div><div class="buttons">${button('view:'+index,'查看')}${controls}</div></div>`;
   }).join('');
 }
 function ruleList(entries,context){
@@ -70,11 +71,14 @@ function locations(data){
 }
 const warnings=data=>data.warnings.map(text=>`<p class="warning">${escape(text)}</p>`).join('');
 function toolsView(a,data){
-  return `<div class="headline"><div><h1>Agent 代理工具</h1><p class="sub">${escape(a.home_key)}</p></div>
-    <div class="buttons">${selectList(state.agents,aid,'agent',a=>a.name+' · '+a.home_key)}${button('addAgent','＋ 添加 Agent','primary')}</div></div>
-    <div class="grid"><div class="stack">
+  const header=`<div class="headline"><div><h1>Agent 代理工具</h1><p class="sub">${escape(a.home_key)}</p></div>
+    <div class="buttons">${selectList(state.agents,aid,'agent',a=>a.name+' · '+a.home_key)}${button('addAgent','＋ 添加 Agent','primary')}</div></div>`+(library?.toolTabs()||'');
+  if(library?.toolPage==='settings')return header+library.settings(a);
+  if(library?.toolPage==='installed')return header+library.toolsSkills(data,a);
+  if(library?.toolPage==='globalRules')return header+`<section>${heading('全局规则',tag(a.name))}${ruleList(data.rules,{scope:'global',id:a.id})}</section>`;
+  return header+`<div class="grid"><div class="stack">
       <section>${heading('技能包',tag(data.skills.length+' 个实例'))}${locations(data)}
-        <p class="sub">仅列已登记目录中的本机文件，工具能否加载还需核实。</p>${fileList(data.skills,'skills')}${warnings(data)}</section>
+        <p class="sub">仅列已登记目录中的本机文件，工具能否加载还需核实。</p>${library?button('lib-sources:'+a.id,'修改技能来源','link'):''}${fileList(data.skills,'skills')}${warnings(data)}</section>
     </div><div class="stack"><section>${heading('全局规则',tag(a.name))}${ruleList(data.rules,{scope:'global',id:a.id})}</section>
       <section>${heading('关联项目')}${state.bindings.filter(b=>b.agent_id===aid).map(b=>`<div class="row">${escape(state.projects.find(p=>p.id===b.project_id).name)}${button('open:'+b.project_id,'进入','link')}</div>`).join('')||empty('尚未关联项目')}
       ${button('removeAgent:'+aid,'移出管理','link danger')}</section></div></div>`;
@@ -124,16 +128,19 @@ function inspections(rows){
     const title=heading(a.name+' · '+tabs[page],tag(page==='rules'?'预计读取':'仅配置推荐'));
     if(error)return `<section>${title}<p class="warning">${escape(error)}</p></section>`;
     if(page==='rules')return `<section>${title}${ruleList(data.rules,{scope:'project',id:b.id,cwd})}${warnings(data)}</section>`;
-    const names=[...data.skills,...global.skills].map(f=>f.name);
+    const candidates=data.candidates||[...data.skills,...global.skills];
     const recommended=b.recommended.map(name=>{
-      const count=names.filter(n=>n===name).length;
-      return `<div class="row"><b>${escape(name)}</b>${tag(count>1?'同名待确认':count?'已发现':'未发现',count===1?'ok':'warn')}</div>`;
+      const matches=candidates.filter(s=>s.name===name);
+      const preferred=matches.find(s=>s.status==='预计生效');
+      const status=preferred?'预计生效':matches.length>1?'同名待确认':matches[0]?.status||(matches.length?'已发现':'未发现');
+      return `<div class="row"><div class="entry"><b>${escape(name)}</b>${preferred?`<small>${escape(preferred.path)}</small>`:''}</div>${tag(status,['预计生效','已发现'].includes(status)?'ok':'warn')}</div>`;
     }).join('');
     return `<section>${title}${recommended}
       <form data-op="recommendations:${b.id}">${textInput('names','推荐技能名，多个用逗号分隔',b.recommended.join(', '),false)}
-        <button class="primary">保存推荐</button></form>
-      <p class="hint">仅更新当前关联。全局候选可在「Agent 代理工具」查看，保存不会安装或启用技能。</p>
-      <h3>项目技能</h3>${locations(data)}${fileList(data.skills,'skills')}${warnings(data)}${warnings(global)}</section>`;
+        <div class="buttons"><button class="primary">保存推荐</button>${library?button('lib-recommend:'+b.id,'从组合添加'):''}</div></form>
+      <p class="hint">保存不会安装技能。下发前请核对来源及目标目录，预计生效仅基于已授权的文件来源。</p>
+      ${library&&b.recommended.length?button('lib-deploy:'+b.id,'一键下发到项目','deploy full'):''}
+      <h3>项目技能</h3>${locations(data)}${fileList(data.skills,'skills',{binding:b.id})}${warnings(data)}${warnings(global)}</section>`;
   }).join('')||`<section>${empty('请先在项目中关联 Agent')}${button('projects','返回项目')}</section>`}</div>`;
 }
 async function render(){
@@ -142,14 +149,26 @@ async function render(){
   const next=await api('state');
   if(revision!==renderId)return;
   state=next;
+  if(state.skillLibrary&&!library){
+    const {createLibrary}=await import('./library.js');
+    if(revision!==renderId)return;
+    const css=document.createElement('link');
+    css.rel='stylesheet';css.href='/library.css';document.head.append(css);
+    library=createLibrary({api,button,heading,empty,escape,option,tag,textInput,dialog,notify,render,getState:()=>({...state,cwd})});
+  }
   if(!project()){pid=state.projects[0]?.id;cwd='.'}
   if(!tool(aid))aid=state.agents[0]?.id;
   files=[];
   $('#nav').innerHTML=Object.entries(tabs).map(([id,title],i)=>
     (i===0?'<small>工作空间</small>':i===4?'<small>管理</small>':'')+
-    button(id,`<span>${['▤','≡','◇','□','◎'][i]}</span>${title}`,id===page?'active':'')).join('');
+    button(id,`<span>${['▤','≡','◇','□','◎','☆'][i]}</span>${title}`,id===page?'active':'')).join('');
   $('#crumb').textContent='本机工作台　/　'+tabs[page];
   view.innerHTML=empty('读取中…');
+  if(page==='library'){
+    const html=library?await library.shelf():empty('请重启本机服务，刷新后使用全局技能收藏。');
+    if(revision===renderId)view.innerHTML=html;
+    return;
+  }
   if(page==='tools'){
     if(!aid){view.innerHTML=`<section class="empty"><h2>登记第一个 Agent</h2><p>只检查你选择的工具主目录和可选共享目录。</p><div class="buttons">${button('addAgent','＋ 添加 Agent','primary')}</div></section>`;return}
     const data=await api('global',{id:aid});
@@ -168,7 +187,7 @@ async function render(){
     const results=await Promise.all(bindings().map(async b=>{
       try{
         const data=await api('inspect',{id:b.id,cwd,scope:page});
-        const global=page==='skills'?await api('global',{id:b.agent_id}):null;
+        const global=page==='skills'&&!data.candidates?await api('global',{id:b.agent_id}):{warnings:[]};
         return {b,data,global};
       }catch(e){return {b,error:e.message}}
     }));
@@ -217,6 +236,7 @@ async function action(btn){
   const [op,id]=btn.dataset.action.split(':');
   if(op==='close')return modal.close();
   if(op==='lock'||!admin)return lock();
+  if(op.startsWith('lib-'))return library.action(btn);
   if(Object.hasOwn(tabs,op)){page=op;return render()}
   if(op==='refresh')return render();
   if(op==='open'){pid=id;cwd='.';page='projects';return render()}
@@ -224,8 +244,7 @@ async function action(btn){
     '<p>仅核对目录，不自动关联工具。</p>','projects','登记项目');
   if(op==='addAgent')return dialog('添加 Agent',`<label>工具<select name="kind"><option value="codex">Codex</option><option value="dsh">DSH</option></select></label>
     ${textInput('path','工具主目录',state.defaults.codex)}
-    ${textInput('shared','共享主目录（可选，留空不读取）','',false)}
-    <p>只读取这些目录中的规则和 skills。共享目录示例 <code>${escape(state.defaults.shared)}</code>。</p>`,'agents','登记工具');
+    ${library?library.sourceForm():textInput('shared','共享主目录（可选，留空不读取）','',false)}`,'agents','登记工具');
   if(op==='view'){
     const file=files[+id];
     return dialog(file.name||'规则原文',`<code>${escape(file.path)}</code><pre class="content">${escape(file.text)}</pre>`+
@@ -271,6 +290,7 @@ async function submit(form){
     return;
   }
   if(op==='cwd'){cwd=values.cwd.trim()||'.';return render()}
+  if(op.startsWith('lib-'))return library.submit(op,id,form);
   if(op==='planRule')return previewRule(id,{text:values.text});
   if(op==='applyRule'){
     await api('ruleApply',{planId:id,confirmed:true});
@@ -280,6 +300,7 @@ async function submit(form){
     return;
   }
   let data={...values,id};
+  if(['agents','sources'].includes(op))data.custom=(values.custom||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   if(op==='bind')data.project=pid;
   if(op==='access')data={id,read:!!values.read,report:!!values.report};
   if(op==='recommendations')data={id,names:values.names.split(/[,，]/).map(s=>s.trim()).filter(Boolean)};

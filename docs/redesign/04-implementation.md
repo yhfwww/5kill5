@@ -12,7 +12,8 @@
 | [SQLite 初始结构](../../apps/local/migrations/001_workspace.sql) | 26 张表、3 个视图、5 个触发器。与原 Cloudflare D1 数据库独立 | 在仓库根运行 `npm.cmd run local:test` |
 | [数据约束测试](../../apps/local/schema.test.mjs) | 使用真实 SQLite 内存数据库，测试用数据只在进程内存在 | 无需启动 Web 服务、登录或安装 Agent |
 | [浏览器检查](../../apps/local/preview.check.mjs) | 本机 Chrome 离线模式，检查交互、权限和窄屏 | 开发环境需能解析 Playwright 且已安装 Chrome，运行 `npm.cmd run local:preview:check` |
-| [本机开发版](../../apps/local/README.md) | 独立 Web、已有 AGENTS.md 编辑及版本恢复、技能只读、SQLite v2、CLI 查询与完工上报、人工收录。原型仍独立 | `npm.cmd run local:dev` 启动。`npm.cmd run local:check` 检查真实 Web。双宿主自动调用待验证 |
+| [本机开发版](../../apps/local/README.md) | 独立 Web、已有 AGENTS.md 编辑及版本恢复、SQLite v3、CLI 查询与完工上报、人工收录。原型仍独立 | 运行 `start-local.cmd` 启动。`npm.cmd run local:check` 检查真实 Web。双宿主自动调用待验证 |
+| [M2 技能收藏](../../apps/local/migrations/003_library.sql) | 旧库先备份。新增独立收藏版本、文件、组合与成员。已支持授权来源、下发、卸载前收藏、指定目录恢复。ZIP 升级与插件清单待实现 | `npm.cmd run local:test` 验证移除来源后重启恢复与字节一致性，`npm.cmd run local:check` 覆盖浏览器组合与安装 |
 
 本次用 Node 24.16.0 和内置 SQLite 3.53.0 验证。浏览器自动化只用于开发，不是本机版运行依赖。可选设置环境变量 PREVIEW_OUT 为已有的截图目录。老版 `npm.cmd run web:dev` 仍启动云端控制台演示，旧版 CLI 仍按原清单逻辑执行。
 

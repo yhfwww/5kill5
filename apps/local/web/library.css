@@ -1,0 +1,20 @@
+.shelfActions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0}
+.shelfActions input{width:min(48%,490px);font-size:14px;border:1px solid #d5e1dd;border-radius:9px;padding:10px 13px;background:#fbfdfc}
+.shelfActions span{font-size:13px;color:var(--green)}
+.shelfRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:18px 0;border-top:1px solid var(--line)}
+.shelfRow .entry{gap:6px}
+.shelfRow .entry b{overflow-wrap:anywhere}
+.sourcePath{display:block;margin:4px 0;overflow-wrap:anywhere;font-size:12px;color:#506562}
+.shelfRow .sourcePath{margin:0}
+.shelfRow .tags{font-size:12px}
+.selection{margin:12px 0}
+textarea[name=custom]{min-height:80px}
+.skillRoot+.skillRoot{margin-top:8px}
+#suggestPath{margin-left:4px}
+@media(max-width:800px){
+.shelfRow{grid-template-columns:auto minmax(0,1fr);align-items:start}
+.shelfRow>.buttons{grid-column:2}
+.shelfActions{align-items:stretch;flex-direction:column}
+.shelfActions input{width:100%}
+.shelfActions span{flex:none}
+}

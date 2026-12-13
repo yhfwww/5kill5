@@ -2,11 +2,13 @@
 
 5KILL5 正在重构为 Windows 本地 Agent 项目管理台。用户手动指定项目与 Agent，在工具视图管理全局 AGENTS.md 和完整技能包，在项目中管理项目规则、各工具的推荐技能和经人工确认的产物。首批适配目标为 Codex 与 DSH。
 
-## 本机开发版 · 规则编辑
+## 本机开发版 · 规则编辑与全局技能收藏
 
-Windows 使用 Node.js 24.16 或更高的 24.x 版本。双击 [start-local.cmd](start-local.cmd) 或在仓库根执行 `npm.cmd run local:dev`。浏览器打开 [本机工作台](http://127.0.0.1:5515)，粘贴启动终端显示的管理码。保留终端窗口，按 Ctrl+C 停止。
+Windows 使用 Node.js 24.16 或更高的 24.x 版本。双击 [start-local.cmd](start-local.cmd)，首次缺少依赖时会通过 npm 安装。也可以在仓库根目录执行 `npm.cmd install --ignore-scripts` 后运行 `npm.cmd run local:dev`。浏览器打开 [本机工作台](http://127.0.0.1:5515)，粘贴启动终端显示的管理码。保留终端窗口，按 Ctrl+C 停止。
 
-手动登记 Codex 或 DSH 后，可在「Agent 代理工具」编辑已有的全局 AGENTS.md，无需关联项目。项目规则从「项目规则」编辑。确认保存前展示差异，保存时备份原文。支持只读查看 SKILL.md、配置推荐技能、通过 CLI 提交产物建议并在网页确认收录。[操作说明与测试](apps/local/README.md)。
+手动登记 Codex 或 DSH 后，可在「Agent 代理工具」编辑已有的全局 AGENTS.md，无需关联项目。项目规则从「项目规则」编辑。确认保存前展示差异，保存时备份原文。支持查看 SKILL.md、下发推荐技能、通过 CLI 提交产物建议并在网页确认收录。
+
+在「全局技能收藏」中，从「全部已安装」选择技能，保存完整副本。勾选收藏版本后可创建常用组合。即使移除所有 Agent，也可以将单个技能或整个组合恢复到新工具的技能目录。[操作说明与测试](apps/local/README.md)。
 
 ## 独立设计预览
 
