@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <title>5KILL5 · 本地工作台设计预览</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="preview.js" defer></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><svg viewBox="0 0 36 36" width="34" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#146256"/><path d="M8 12 18 6 28 12 18 18Z" fill="#e3fff1"/><path d="M8 18 18 24 28 18M8 24 18 30 28 24" fill="none" stroke="#97e6bc" stroke-width="3.1" stroke-linejoin="round"/></svg>5KILL5</div>
+    <nav id="nav" aria-label="主导航"></nav>
+    <div class="asideBottom"><b>设计预览</b><p>仅使用虚构样例<br>不会读写本机项目</p><button data-action="reset">重置演示</button></div>
+  </aside>
+  <div class="workspace">
+    <header><div id="crumb"></div><div class="headActions"><span class="local">本机模式</span><button data-action="trial">权限试验</button><button data-action="empty">体验首次使用</button></div></header>
+    <main id="view"></main>
+  </div>
+  <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>

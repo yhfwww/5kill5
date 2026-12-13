@@ -8,6 +8,8 @@
     "web:dev": "node apps/web/server.mjs",
     "web:validate": "node scripts/validate-web.mjs",
     "web:validate:i18n": "node scripts/validate-i18n.mjs",
-    "cli:validate": "node scripts/validate-cli.mjs"
+    "cli:validate": "node scripts/validate-cli.mjs",
+    "local:test": "node --test apps/local/schema.test.mjs",
+    "local:preview:check": "node apps/local/preview.check.mjs"
   }
 }
