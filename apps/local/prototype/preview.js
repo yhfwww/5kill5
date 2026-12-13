@@ -42,18 +42,20 @@ const newProject=(name,path)=>({
 function sample() {
   const p=newProject('城市出行研究','D:\\Projects\\UrbanLab');
   p.src=true;
-  p.agents={Codex:binding(['req-clarifier','data-review'],true,true),DSH:binding(['data-review'],true)};
+  p.agents={Codex:binding(['req-clarifier','data-review','report-writer'],true,true),DSH:binding(['data-review','note-export'],true)};
   p.rule='# 项目约定\n\n- 报告中注明数据来源与采样日期。\n- 正式交付物放入 outputs 目录。';
   catalog=[
-    {name:'req-clarifier',source:'Codex · 用户目录',version:'1.0.0',agents:['Codex']},
-    {name:'req-clarifier',source:'共享目录',version:'1.0.0',agents:['Codex','DSH']},
-    {name:'data-review',source:'项目目录 · 城市出行研究',version:'1.3.0',agents:['DSH'],project:p}
+    sampleBundle('req-clarifier','1.0.0','codex'),
+    sampleBundle('req-clarifier','1.0.0','shared'),
+    sampleBundle('data-review','1.3.0','dsh',p),
+    sampleBundle('report-writer','1.1.0','codex'),
+    sampleBundle('note-export','1.4.0','dsh')
   ];
   p.items=[
-    {name:'城市出行报告.pdf',reason:'最终交付，包含图表与研究结论',status:'待确认'},
-    {name:'数据来源清单.csv',reason:'可用于核对报告中的引用',status:'待确认'},
-    {name:'合并草稿.md',reason:'中间产物，内容已合入报告',status:'待确认',extra:true},
-    {name:'研究提纲.md',status:'已收录',snapshot:false}
+    {name:'城市出行报告.pdf',folder:'outputs',reason:'最终交付，包含图表与研究结论',status:'待确认'},
+    {name:'数据来源清单.csv',folder:'outputs\\引用资料',reason:'可用于核对报告中的引用',status:'待确认'},
+    {name:'合并草稿.md',folder:'drafts',reason:'中间产物，内容已合入报告',status:'待确认',extra:true},
+    {name:'研究提纲.md',folder:'notes',status:'已收录',snapshot:false}
   ];
   return p;
 }
@@ -71,6 +73,7 @@ function openDialog(title,body,action,label){
 }
 function navigate(next){
   modal.close();
+  transfer=null;
   $('#notice').textContent='';
   page=next;
   selected=new Set();
@@ -110,30 +113,26 @@ function rulesCard(full=false){
     ${current.rule?`<pre>${escapeText(current.rule)}</pre>${btn('delete','移入回收站')}`:empty('暂无项目规则')}
     </section>`:''}`;
 }
-function toolSkills(agent){
-  return catalog.filter(s=>s.agents.includes(agent)&&(!s.project||s.project.agents[agent]));
-}
-const projectSkills=agent=>toolSkills(agent).filter(s=>!s.project||s.project===current);
-function matchSkill(agent,name){
-  const matches=projectSkills(agent).filter(s=>s.name===name);
-  if(!matches.length)return {status:'未发现',detail:'当前授权范围内没有匹配项'};
-  if(matches.length>1)return {status:'同名待确认',detail:matches.map(s=>s.source).join('、')};
-  return {status:'已发现',detail:matches[0].source+' · v'+matches[0].version};
-}
 function skillsCard(){
   const agents=Object.keys(current.agents);
   if(!agents.length)return `<section>${bar('推荐技能',btn('bindings','关联 Agent'))}${empty('关联后可分别配置推荐技能')}</section>`;
   const full=page==='skills';
   const cards=agents.map(agent=>{
     const a=current.agents[agent];
+    const target=projectTarget(agent);
+    const installed=a.recommended.filter(name=>atTarget(target,name)).length;
     const rows=a.recommended.map(name=>{
       const {status,detail}=matchSkill(agent,name);
+      const local=atTarget(target,name);
       return `<div class="row"><div class="title">${full?'':badge(agent)}<div><b class="filename">${escapeText(name)}</b>
-        ${full?`<div class="sub">${detail}</div>`:''}</div></div>${pill(status,status==='已发现'?'ok':'warn')}</div>`;
+        ${full?`<div class="sub">${escapeText(detail)}</div>`:''}</div></div>
+        <div class="buttons">${full&&local?pill('项目已有 v'+local.version,'ok'):''}${pill(status,status==='已发现'?'ok':'warn')}</div></div>`;
     }).join('');
     if(!full)return rows||`<div class="row">${badge(agent)}<small>暂无推荐</small></div>`;
     return `<section>${bar(badge(agent),btn('recommend-'+agent,'配置推荐','primary'))}
+      <div class="skillRoot"><small>项目下发目录 · 已有 ${installed} / ${a.recommended.length} 项</small><code>${escapeText(target.path)}</code></div>
       ${rows||empty('暂无推荐技能')}
+      ${a.recommended.length?btn('deploy-'+agent,'一键下发到项目','full deploy'):''}
       <div class="row"><small>${a.read?'已授权只读查询':'未授权查询，仅管理台可见'}</small>${btn('tool-'+agent,'管理技能包 '+icon('arrow',14),'link')}</div></section>`;
   }).join('');
   if(full)return `<div class="stack"><div class="compare">${cards}</div>
@@ -152,20 +151,30 @@ function recommend(agent){
     ${choices}<label class="check">补充技能名（可选）<input id="extraSkill" type="text" placeholder="例如 data-review，多个名称用逗号分隔"></label>`,
     'saveRecommendations-'+agent,'保存推荐');
 }
-function inventory(){
-  const skills=toolSkills(activeTool);
-  const rows=skills.map(s=>{
-    const group=skills.filter(other=>other.name===s.name);
-    const state=group.length===1?pill('独立实例','ok'):pill(group.every(other=>other.version===s.version)?'同名同内容':'版本不同','warn');
-    return `<div class="row"><div class="title"><span class="symbol">◇</span>
-      <div><b class="filename">${s.name}</b><div class="sub">${s.source} · v${s.version}</div></div></div>
-      ${state}${btn('skill-'+catalog.indexOf(s),'查看')}</div>`;
-  });
-  return `<section>${bar('技能包',pill(rows.length+' 个实例'))}${rows.join('')||empty('未导入技能')}</section>`;
+function artifactPath(item){
+  const path=[current.path,item.folder,item.name].join('\\');
+  return `<div class="artifactPath"><code>${escapeText(path)}</code>
+    <button class="link" data-action="copyPath" aria-label="复制 ${escapeText(item.name)} 的完整路径">复制路径</button></div>`;
+}
+async function copyArtifactPath(button){
+  const path=button.closest('.artifactPath').querySelector('code');
+  try{
+    await navigator.clipboard.writeText(path.textContent);
+    if(button.isConnected)notify('已复制文件路径');
+  }catch{
+    if(!button.isConnected)return;
+    const range=document.createRange();
+    range.selectNodeContents(path);
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    notify('已选中路径，请按 Ctrl+C 复制');
+  }
 }
 function reviewCard(){
-  const row=(item,i)=>`<label class="review"><input type="checkbox" data-index="${i}" ${selected.has(i)?'checked':''}>
-    <span><b>${item.name}</b><small>${item.reason}${item.status==='暂缓'?' · 已暂缓':''}</small></span></label>`;
+  const row=(item,i)=>`<div class="review candidate"><label><input type="checkbox" data-index="${i}" ${selected.has(i)?'checked':''}>
+    <span><b>${escapeText(item.name)}</b><small>${escapeText(item.reason)}${item.status==='暂缓'?' · 已暂缓':''}</small></span></label>
+    ${artifactPath(item)}</div>`;
   const rows=extra=>current.items.map((item,i)=>['待确认','暂缓'].includes(item.status)&&Boolean(item.extra)===extra?row(item,i):'').join('');
   const main=rows(false), extra=rows(true);
   return `<section>${bar('产物建议',pill('人工确认','warn'))}
@@ -177,8 +186,9 @@ function reviewCard(){
       <p class="sub">默认仅建索引。忽略建议不会删除文件。</p>`:empty('暂无待审建议')}</section>`;
 }
 function outputsCard(){
-  const rows=current.items.filter(x=>x.status==='已收录').map(x=>`<div class="row"><div class="title">
-    <span class="symbol file">${icon('rules')}</span><b>${x.name}</b></div>${pill(x.snapshot?'含快照':'仅索引',x.snapshot?'ok':'')}</div>`);
+  const rows=current.items.filter(x=>x.status==='已收录').map(x=>`<div class="artifact">
+    <div class="bar"><div class="title"><span class="symbol file">${icon('rules')}</span><b>${escapeText(x.name)}</b></div>
+    ${pill(x.snapshot?'含快照':'仅索引',x.snapshot?'ok':'')}</div>${artifactPath(x)}</div>`);
   return `<section>${bar('正式成果',pill(rows.length+' 项'))}${rows.join('')||empty('尚未收录')}</section>`;
 }
 function agentsCard(){
@@ -197,16 +207,17 @@ function toolsView(){
   const linked=linkedProjects(a.name);
   return head+`<div class="tabs">${names.map(n=>btn('tool-'+n,badge(n),n===activeTool?'active':'')).join('')}</div>
     <div class="grid"><div class="stack">
+      ${inventory()}
+      ${skillBin()}
+      <section>${bar('工具变更记录')}
+        ${a.history.map(item=>`<div class="row">${escapeText(item)}</div>`).join('')||empty('暂无变更记录')}
+      </section>
+    </div><div class="stack">
       <section>${bar('全局 AGENTS.md',btn('edit',a.rule?'编辑全局规则':'新建全局规则','primary'))}
         <code class="toolPath">${a.path}</code>
         ${a.rule?`<pre class="globalRule">${escapeText(a.rule)}</pre>${btn('delete','移入回收站')}`:empty('暂未创建全局规则')}
         <div class="hint">${impact()}</div>
       </section>
-      ${inventory()}
-      <section>${bar('工具变更记录')}
-        ${a.history.map(item=>`<div class="row">${escapeText(item)}</div>`).join('')||empty('暂无变更记录')}
-      </section>
-    </div><div class="stack">
       <section>${bar('关联项目',pill(linked.length+' 个'))}
         ${linked.map(p=>`<div class="row"><div><b>${escapeText(p.name)}</b><div class="sub">${escapeText(p.path)}</div></div></div>`).join('')||empty('尚未关联项目')}
       </section>
@@ -287,6 +298,7 @@ function syncButtons(){
 }
 
 document.addEventListener('change',({target})=>{
+  if(target.id==='copyTarget'||target.matches('[data-source]'))refreshTransfer();
   if(target.id==='cwd'){current.root=target.value==='root';render();}
   if(target.id==='who'||target.id==='what')showResult();
   if(target.id==='switch'){current=projects[+target.value];navigate('projects');}
@@ -390,18 +402,25 @@ document.addEventListener('click',event=>{
       current.agents[arg].recommended=[...new Set([...names,...extra])];
       return save('已更新 '+arg+' 的项目推荐技能');
     }
-    case 'skill': {
-      const s=catalog[+arg];
-      return openDialog(s.name,`<p>${s.source} · v${s.version}</p><pre>SKILL.md\nreferences/${s.version==='2.0.0'?'manual':'guide'}.md</pre>
-        <p>仅供查看。升级需提交完整技能压缩包。</p>`,s.version==='2.0.0'?null:'upgrade-'+arg,'预览样例升级');
-    }
+    case 'deploy':return startTransfer(arg);
+    case 'copy':return startTransfer(null,catalog[+arg]);
+    case 'applyTransfer':return applyTransfer();
+    case 'uninstall':return confirmUninstall(catalog[+arg]);
+    case 'removeSkill':return toggleSkill(catalog[+arg],true);
+    case 'restoreSkill':return toggleSkill(catalog[+arg],false);
+    case 'copyPath':return copyArtifactPath(event.target.closest('button'));
+    case 'skill':return viewSkill(+arg);
     case 'upgrade': {
       const s=catalog[+arg];
-      return openDialog('整包升级预览',`<p>样例 ZIP · ${s.name} · ${s.source}</p>
+      return openDialog('整包升级预览',`<p>样例 ZIP · ${s.name} · ${escapeText(skillPath(s))}</p>
         <h3>v${s.version} → v2.0.0</h3><pre>修改  SKILL.md</pre><pre class="remove">移除  references/guide.md</pre>
         <pre class="add">新增  references/manual.md</pre><p>此实例涉及 ${s.agents.join("、")}。仅替换此实例。其他同名副本保留原版本。演示不会解压文件。</p>`,'install-'+arg,'确认演示升级');
     }
-    case 'install':catalog[+arg].version='2.0.0';return save('已升级 '+catalog[+arg].name+' · '+catalog[+arg].source);
+    case 'install': {
+      const s=catalog[+arg];
+      Object.assign(s,sampleContent(s.name,'2.0.0'));
+      return recordSkills([s],'已升级');
+    }
     case 'accept':case 'later':case 'ignore':{
       const status={accept:'已收录',later:'暂缓',ignore:'已忽略'}[cmd];
       for(const i of selected){

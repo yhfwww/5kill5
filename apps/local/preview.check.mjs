@@ -47,19 +47,49 @@ try {
   await page.fill('#extraSkill','audit, audit');
   await click('saveRecommendations-DSH');await has('audit');
   await click('trial');await page.selectOption('#what','skills');
-  assert.equal(await page.innerText('#result'),'允许 · 本项目推荐 2 项\nreq-clarifier · 同名待确认\ndata-review · 未发现');
-  await page.selectOption('#who','DSH');await has('本项目推荐 3 项');
+  assert.equal(await page.innerText('#result'),'允许 · 本项目推荐 3 项\nreq-clarifier · 同名待确认\ndata-review · 未发现\nreport-writer · 已发现');
+  await page.selectOption('#who','DSH');await has('本项目推荐 4 项');
   await click('close');
   await click('recommend-DSH');await page.uncheck('[value="audit"]');
   await click('saveRecommendations-DSH');await absent('audit');
   await click('tool-Codex');await absent('data-review');
   await absent('## 项目推荐技能');
-  await click('skill-0'); await click('upgrade-0'); await click('install-0');
+  const markdown=()=>page.locator('#skillMarkdown').textContent();
+  await click('skill-0');await has('~/.codex/skills/req-clarifier/SKILL.md');
+  const original=await markdown();
+  assert.match(original,/name: req-clarifier[\s\S]+## 操作步骤[\s\S]+guide\.md/);
+  await capture('skill-markdown');
+  await click('upgrade-0'); await click('install-0');
   await has('版本不同'); await has('2.0.0');
+  await click('skill-0');assert.match(await markdown(),/version: "2.0.0"[\s\S]+manual\.md/);await click('close');
+  await click('skill-1');assert.equal(await markdown(),original);await click('close');
   await click('outputs');
+  // Intercept the write to avoid overwriting the developer's clipboard.
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
+    configurable:true,value:{writeText:async value=>{window.testCopy=value}}
+  }));
+  const copyFile=async suffix=>{
+    const expected='D:\\Projects\\UrbanLab\\'+suffix;
+    const row=page.locator('.artifactPath').filter({hasText:expected});
+    assert.equal(await row.locator('code').textContent(),expected);
+    await page.evaluate(()=>{window.testCopy=null});
+    await row.getByRole('button').click();
+    assert.equal(await page.evaluate(()=>window.testCopy),expected);
+    await has('已复制文件路径');
+  };
+  await copyFile('notes\\研究提纲.md');await copyFile('outputs\\引用资料\\数据来源清单.csv');
+  await page.locator('details summary').click();await copyFile('drafts\\合并草稿.md');
+  assert.equal(await page.locator('[data-index]:checked').count(),0);
   await page.locator('[data-index="0"]').check();
+  await copyFile('outputs\\城市出行报告.pdf');
+  assert.ok(await page.locator('[data-index="0"]').isChecked());
   await page.locator('#snapshot').check();
   await click('accept');await has('含快照');await has('数据来源清单.csv');
+  await click('outputs');await capture('artifact-paths');
+  await copyFile('outputs\\城市出行报告.pdf');
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('Denied')}});
+  await click('copyPath');await has('请按 Ctrl+C 复制');
+  assert.equal(await page.evaluate(()=>window.getSelection().toString()),'D:\\Projects\\UrbanLab\\outputs\\城市出行报告.pdf');
   await click('tools');await has('~/.codex/AGENTS.md');
   await capture('agent-tools');
   await click('edit');await page.fill('#rule','全局测试甲');await click('preview');await click('write');
@@ -74,6 +104,44 @@ try {
   await page.selectOption('#what','skills');await has('未授予此权限');
   await page.selectOption('#what','report');await has('可提交建议');
   await page.selectOption('#what','write');await has('只有用户');await click('close');
+  // The same shared directory remains a single instance in both tools.
+  const packages=()=>page.locator('[data-package]');
+  const target=async label=>{
+    const option=page.locator('#copyTarget option').filter({hasText:label});
+    await page.selectOption('#copyTarget',await option.getAttribute('value'));
+  };
+  const blocked=async()=>assert.ok(await page.locator('[data-action="applyTransfer"]').isDisabled());
+  await page.reload();
+  await click('skills');await click('deploy-Codex');
+  await has('同名待选');await has('未发现源包');await has('确认下发 1 项');
+  await page.selectOption('[data-source]','1');await has('确认下发 2 项');
+  await capture('skill-deploy');
+  await click('close');await click('tools');assert.equal(await packages().count(),3);
+  await has('~/.agents/skills');await has('~/.codex/skills');
+  await click('skills');await click('deploy-Codex');await page.selectOption('[data-source]','1');
+  await click('applyTransfer');await has('已有 2 / 3 项');await click('deploy-Codex');await blocked();await has('目标已存在');await click('close');
+  await click('tool-DSH');await has('~/.dsh/skills');
+  assert.equal(await packages().count(),5);
+  await click('skill-5');await has('UrbanLab/.agents/skills/req-clarifier/SKILL.md');
+  assert.equal(await markdown(),original);await click('close');
+  await click('skill-2');assert.match(await markdown(),/name: data-review[\s\S]+数据核对/);await click('close');
+  await click('skills');await click('deploy-DSH');await has('确认下发 1 项');await click('applyTransfer');
+  await click('tool-Codex');assert.equal(await packages().count(),5);
+  await click('copy-3');await target('全局 · DSH');await click('applyTransfer');
+  await click('tool-DSH');assert.equal(await packages().count(),7);
+  await click('copy-4');await target('全局 · Codex / DSH');await click('applyTransfer');
+  await click('tool-Codex');assert.equal(await packages().count(),6);
+  await click('copy-3');await target('项目 · 城市出行研究 · DSH');await click('applyTransfer');
+  await click('skill-3');await click('upgrade-3');await click('install-3');
+  await click('copy-3');await target('全局 · DSH');await has('同名内容不同');await blocked();await click('close');
+  await click('uninstall-1');await has('共享位置');await click('close');assert.equal(await packages().count(),6);
+  await click('uninstall-1');await click('removeSkill-1');assert.equal(await packages().count(),5);
+  assert.ok(await page.locator('[data-package="0"]').isVisible());
+  await click('tool-DSH');assert.equal(await packages().count(),8);
+  await click('restoreSkill-1');assert.equal(await packages().count(),9);
+  await click('tool-Codex');await click('uninstall-3');await click('removeSkill-3');
+  await click('copy-6');await target('全局 · Codex 已登记目录');await click('applyTransfer');
+  await click('restoreSkill-3');await has('恢复冲突');await click('close');
   await click('empty');await click('blank');await has('添加第一个项目');
   await click('tools');await click('register');await click('enroll-Codex');
   await click('edit');await page.fill('#rule','独立全局规则');await click('preview');await click('write');
@@ -101,5 +169,13 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+p);
   }
   assert.deepEqual(issues,[]);
-  console.log('Preview passed: global/project isolation, binding recommendations, multi-project agents, recycle, upgrade, review, grants, onboarding, 7 narrow layouts');
+  await click('skills');await click('deploy-Codex');
+  const fits=()=>page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth);
+  assert.ok(await fits(),'narrow deployment dialog');await click('close');
+  await click('tool-Codex');await click('copy-3');await target('项目 · 城市出行研究 · DSH');
+  assert.ok(await fits(),'narrow copy dialog');await click('close');
+  await click('skill-0');assert.ok(await fits(),'narrow SKILL.md');await click('close');
+  await click('outputs');await capture('artifact-paths-narrow');
+  assert.deepEqual(issues,[]);
+  console.log('Preview passed: SKILL.md per version, artifact path copy and fallback, scoped recommendations, deploy, copy, uninstall, conflict handling, restore, rules, upgrade, grants, review, onboarding, 7 narrow layouts');
 } finally { await browser.close(); }
