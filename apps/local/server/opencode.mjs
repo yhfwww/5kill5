@@ -28,7 +28,7 @@ export function inspectOpenCode({agent,project,dirs,scope},{locate,textFile,iden
     }else for(const dir of [...dirs].reverse())rule(project.root_path,dir,['AGENTS.md','CLAUDE.md']);
   }
   function source(root,relative,label,precedence){
-    const location={path:path.join(root,relative),source:label,state:'未找到',rank:null};
+    const location={path:path.join(root,relative),source:label,state:'未找到',rank:null,precedence,links:[]};
     locations.push(location);
     function read(dir,file,id,layout){
       const relativeFile=path.join(dir,file);
@@ -54,7 +54,8 @@ export function inspectOpenCode({agent,project,dirs,scope},{locate,textFile,iden
         return;
       }
       for(const item of entries){
-        if(item.name.startsWith('.')||item.isSymbolicLink())continue;
+        if(item.name.startsWith('.'))continue;
+        if(item.isSymbolicLink()){if(!depth)location.links.push(item.name);continue}
         if(item.isDirectory())walk(path.join(dir,item.name),depth+1);
         else if(!depth&&item.isFile()&&item.name.endsWith('.md')&&item.name!=='SKILL.md'){
           read(dir,item.name,item.name.slice(0,-3),'flat');

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {copyFileSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,renameSync,writeFileSync} from 'node:fs';
-import {join,dirname,basename,resolve} from 'node:path';
+import {join,dirname,basename,resolve,parse,sep} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {homedir} from 'node:os';
 
 export const dataRoot=()=>resolve(process.env.FIVEKILL5_DATA||join(process.env.LOCALAPPDATA||homedir(),'5kill5','local-v1'));
@@ -22,6 +23,33 @@ export function current(root){
   return version;
 }
 export const backups=dir=>join(dirname(dir),'5kill5-backups',basename(dir));
+function copyHub(dir,dbFile,target){
+  const db=new DatabaseSync(dbFile,{readOnly:true});
+  try{
+    if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='hub_packs'").get())return;
+    const root=db.prepare('SELECT root FROM hub_settings').get()?.root||join(dir,'skills-hub');
+    function copy(from,to){
+      const info=lstatSync(from);
+      if(info.isSymbolicLink())throw Error('托管包包含链接，已取消备份');
+      if(info.isDirectory()){
+        mkdirSync(to,{recursive:true});
+        for(const entry of readdirSync(from))copy(join(from,entry),join(to,entry));
+      }else if(info.isFile()&&info.nlink===1)copyFileSync(from,to);
+      else throw Error('托管包包含特殊文件，已取消备份');
+    }
+    for(const {slot} of db.prepare('SELECT slot FROM hub_packs').all()){
+      if(!/^(active|versions\/[0-9a-f]{64})\/[^.\\/:][^\\/:]*$/.test(slot))throw Error('无效的托管路径');
+      const from=join(root,slot);
+      let cursor=parse(from).root;
+      for(const part of from.slice(cursor.length).split(sep)){
+        cursor=join(cursor,part);
+        const info=lstatSync(cursor);
+        if(info.isSymbolicLink()||!info.isDirectory())throw Error('无法安全读取托管目录');
+      }
+      copy(from,join(target,'skills-hub',slot));
+    }
+  }finally{db.close()}
+}
 export function snapshot(dir,version,db){
   const id=new Date().toISOString().replace(/[:.]/g,'-')+'-v'+version+'-'+randomUUID();
   const target=join(backups(dir),id);
@@ -43,6 +71,7 @@ export function snapshot(dir,version,db){
       copyFileSync(join(from,entry.name),join(target,'rule-backups',entry.name));
     }
   }
+  copyHub(dir,to,target);
   saveJSON(join(target,'backup.json'),{version,created:Date.now(),dir});
   return target;
 }

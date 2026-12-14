@@ -7,7 +7,7 @@ const empty=text=>`<div class="empty">${text}</div>`;
 const option=(value,text,selected=false)=>`<option value="${escape(value)}" ${selected?'selected':''}>${escape(text)}</option>`;
 const check=(name,text,selected=false)=>`<label class="check"><input type="checkbox" name="${name}" ${selected?'checked':''}>${text}</label>`;
 const textInput=(name,title,value='',required=true)=>`<label>${title}<input type="text" name="${name}" value="${escape(value)}" ${required?'required':''}></label>`;
-const tabs={projects:'项目',rules:'项目规则',skills:'推荐技能',outputs:'产物',tools:'Agent 代理工具',library:'全局技能收藏'};
+const tabs={projects:'项目',rules:'项目规则',skills:'推荐技能',outputs:'产物',tools:'Agent 代理工具',library:'技能中心'};
 const view=$('#view'),modal=$('#modal');
 let admin=sessionStorage.getItem('admin'),state,page='projects',pid,aid,cwd='.',timer,renderId=0;
 let files=[],library,updates;
@@ -182,7 +182,7 @@ async function render(){
     return;
   }
   if(page==='library'){
-    const html=library?await library.shelf():empty('请重启本机服务，刷新后使用全局技能收藏。');
+    const html=library?await library.shelf():empty('请重启本机服务，刷新后使用技能中心。');
     if(revision===renderId)view.innerHTML=html;
     return;
   }

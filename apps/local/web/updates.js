@@ -61,7 +61,7 @@ export function createUpdates({api,escape:e,button,check,dialog,notify,render,is
         <div class="buttons"><button ${busy?'disabled':''}>保存偏好</button></div></form></section>
       <section><h2>本机数据</h2><p>当前数据目录</p>${path(dir)}
         <p>备份位置</p>${path(backup||last?.backup||backups)}
-        <p class="sub">备份包含工作台数据库、技能收藏与规则备份。项目原件和产物需要另行备份。</p>
+        <p class="sub">备份包含工作台数据库、技能收藏、托管技能和规则备份。外部库、回收站、项目和产物原件请另行备份。</p>
         <div class="buttons">${actionBtn('backup','立即备份')}</div></section></div></div>`;
   }
   async function run(op,data,message){

@@ -2,7 +2,7 @@ import { randomUUID as id,randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { directory,field,hash,key,projectFiles,globalFiles,requireValue,Failure } from './files.mjs';
+import { directory,field,hash,key,requireValue,Failure } from './files.mjs';
 import { listItems,review,submit } from './artifacts.mjs';
 import { transaction } from './storage.mjs';
 import { ruleEditor } from './rules.mjs';
@@ -76,7 +76,7 @@ export function workspace(db,dir,root=null){
         db.prepare('UPDATE agents SET shared_path=?,skill_dirs=?,claude_path=? WHERE id=?').run(...sourceSettings(data,a.home_key,a.kind),a.id);
         return {};
       }
-      case 'library':case 'catalog':case 'skillDetails':case 'skillPlan':
+      case 'hubList':case 'hubPlan':case 'hubApply':case 'library':case 'catalog':case 'skillDetails':case 'skillPlan':
       case 'skillApply':case 'saveGroup':case 'removeSaved':return library(op,data);
       case 'removeProject':
         db.prepare("UPDATE projects SET status='removed' WHERE id=?").run(project(data.id).id);
@@ -118,15 +118,15 @@ export function workspace(db,dir,root=null){
           return {};
         });
       }
-      case 'global':return globalFiles(agent(data.id));
+      case 'global':return library.globalView(agent(data.id));
       case 'rulePlan':return editor.plan(data);
       case 'ruleApply':return editor.apply(data);
       case 'ruleHistory':return editor.history(data);
       case 'inspect':{
         const b=binding(data.id);
-        const result=projectFiles(project(b.project_id),b.kind,data.cwd,data.scope);
+        const result=library.localView(project(b.project_id),b.kind,data.cwd,data.scope);
         if(data.scope==='skills'){
-          const global=globalFiles(agent(b.agent_id),'skills');
+          const global=library.globalView(agent(b.agent_id),'skills');
           const skills=resolveLocal([...result.skills,...global.skills],b.kind);
           result.candidates=skills.map(({text,...info})=>info);
           result.warnings.push(...global.warnings);
@@ -148,7 +148,7 @@ export function workspace(db,dir,root=null){
     if(data.type==='project')return info;
     if(data.type==='recommendations')return {...info,names:recommended(b.id)};
     if(['rules','skills'].includes(data.type)){
-      const view=projectFiles(p,b.kind,'.',data.type);
+      const view=library.localView(p,b.kind,'.',data.type);
       const files=view[data.type].filter(x=>x.text.trim()&&
         (data.type!=='skills'||b.kind==='codex'||(!x.issues.length&&!x.incomplete)));
       return {...info,paths:files.map(x=>path.relative(p.root_path,x.path)),warnings:view.warnings};

@@ -1,3 +1,4 @@
+import {createHubUI} from './hub.js';
 export function createLibrary({api,button,heading,empty,escape,option,tag,textInput,dialog,notify,render,getState}){
   const $=s=>document.querySelector(s);
   const link=(op,label,cls='')=>button('lib-'+op,label,cls);
@@ -7,6 +8,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
   const path=p=>`<code class="sourcePath">${escape(p)}</code>`;
   const selected=()=>[...document.querySelectorAll('input[name="pick"]:checked')].map(el=>el.value);
   const mark=(id,name)=>`<input type="checkbox" name="pick" value="${id}" aria-label="选择 ${escape(name)}">`;
+  const hub=createHubUI({api,link,path,heading,empty,escape,option,tag,textInput,dialog,render,notify,choose,preview,sig});
   let tab='saved',cache,scan,toolsTab='overview',transfer;
   const nav=(id,title)=>link(id,title,tab===id?'active':'');
   const toolTabs=()=>`<div class="tabs">${[['overview','概览'],['installed','技能包'],['globalRules','全局规则'],['settings','来源设置']].map(([k,v])=>link('tool:'+k,v,toolsTab===k?'active':'')).join('')}</div>`;
@@ -43,7 +45,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
       ${a.kind==='dsh'?'<p class="hint">按文件来源预计同层顺序。尚未接入 DSH 预设、插件及内置清单，无法验证最终生效项。</p>':''}
       ${a.kind==='opencode'?'<p class="hint">OpenCode v2 按路径确定技能 ID。只按已授权目录预计生效顺序，未核实宿主开关、远程来源和运行时权限。</p>':''}
       ${data.warnings.map(w=>`<p class="warning">${escape(w)}</p>`).join('')}
-      ${liveList(data.skills)} </section>`;
+      ${hub.links(data.links)}${liveList(data.skills)} </section>`;
   }
   function search(){
     return `<div class="shelfActions"><input type="search" id="skillSearch" placeholder="搜索技能、说明或路径" aria-label="搜索技能">
@@ -61,7 +63,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
       ${mark(s.live,s.name)}
       <div class="entry"><div class="buttons"><b>${escape(s.name)}</b>${tag(format(s))}${s.version?tag('v'+s.version):''}</div>
       ${s.consumers?s.consumers.map(c=>`<div class="buttons">${escape(c.label)}${badges(c)}</div>`).join(''):badges(s)}
-      ${s.description?`<small>${escape(s.description)}</small>`:''}${path(s.path)}
+      ${s.description?`<small>${escape(s.description)}</small>`:''}${path(s.path)}${hub.live(s)}
       ${s.preferred&&s.preferred!==s.path?`<small>同层优先来源 · ${escape(s.preferred)}</small>`:''}</div>
       <div class="buttons">${link('details:'+s.live,'详情','link')}${link('collect:'+s.live,'☆ 收藏')}</div>
     </div>`).join('')}`;
@@ -76,7 +78,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
         <small>${escape(s.description)}</small>
         <small>${s.files} 个文件 · ${size(s.bytes)} · ${new Date(s.created_at*1000).toLocaleDateString('zh-CN')}</small>
         ${path(s.origin)}</div>
-        <div class="buttons">${link('savedView:'+s.id,'查看','link')}${link('install:'+s.id,'安装')}${link('forget:'+s.id,'移除','link danger')}</div>
+        <div class="buttons">${link('savedView:'+s.id,'查看','link')}${link('install:'+s.id,'安装')}${s.layout==='bundle'?hub.act('publish',s.id,'加入公共库'): ''}${link('forget:'+s.id,'移除','link danger')}</div>
       </div>`).join('')}</section>`;
   }
   function groupList(){
@@ -90,13 +92,13 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
     const current=tab;
     cache=await api('library');
     if(current==='catalog')scan=await api('catalog');
-    const all=current==='catalog'?`<section>${heading('全部已安装',tag(scan.rows.length+' 个物理实例'))}
+    const all=current==='catalog'?`<section>${heading('全部已安装',tag(scan.rows.length+' 个安装位置'))}
       <p class="hint">仅显示已登记工具与关联项目的本机文件。共享目录按实际路径合并。内置与运行时清单未接入。</p>
-      ${scan.warnings.map(w=>`<p class="warning">${escape(w)}</p>`).join('')}${liveList(scan.rows)}</section>`:'';
-    return `<div class="headline"><div><h1>全局技能收藏</h1><p class="sub">独立保存在本机。组合锁定所选版本，原目录删除后仍可恢复。</p></div>
+      ${scan.warnings.map(w=>`<p class="warning">${escape(w)}</p>`).join('')}${hub.links(scan.links)}${liveList(scan.rows)}</section>`:'';
+    return `<div class="headline"><div><h1>技能中心</h1><p class="sub">收藏保留完整副本。共享安装可让多个工具使用同一份技能。</p></div>
       ${link('catalog','＋ 从已安装技能收藏','primary')}</div>
-      <div class="tabs">${nav('saved','我的收藏 · '+cache.saved.length)}${nav('groups','技能组合 · '+cache.groups.length)}${nav('catalog','全部已安装')}</div>
-      ${current==='groups'?groupList():current==='catalog'?all:savedList()}`;
+      <div class="tabs">${nav('saved','我的收藏 · '+cache.saved.length)}${nav('public','公共技能库')}${nav('groups','技能组合 · '+cache.groups.length)}${nav('catalog','全部已安装')}${nav('origins','技能来源')}</div>
+      ${current==='groups'?groupList():current==='catalog'?all:current==='saved'?savedList():await hub.section(current)}`;
   }
   function editGroup(id){
     if(!cache.saved.length)return notify('请先收藏技能');
@@ -108,10 +110,10 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
         <span>${escape(sig(s))}<small>${escape(s.origin)}</small></span></label>`).join(''),'lib-group:'+(id||''),'保存组合');
   }
 
-  async function choose(payload,preferred){
+  async function choose(payload,preferred,sourceMode){
     const catalog=await api('catalog',preferred||{});
     const targets=preferred?catalog.targets.filter(t=>t.ref.binding===preferred.binding):catalog.targets;
-    transfer={payload,targets};
+    transfer={payload,targets,sourceMode};
     if(preferred&&!targets.length)throw Error('未找到可用项目目录，请重新检查来源和工作目录');
     const multi=preferred&&getState().bindings.filter(b=>b.project_id===preferred.project).length>1;
     const first=preferred?targets.findIndex(t=>t.ref.binding===preferred.binding&&
@@ -120,6 +122,11 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
       <label>目标<select name="target" id="targetRoot">${preferred?'':option('custom','自定义目录 · 其他 Agent',true)}
       ${targets.map((t,i)=>option(i,t.label+' · '+t.source+' · '+t.path,first===i)).join('')}</select></label>
       <div id="customRoot" ${preferred?'hidden':''}>${textInput('customRoot','技能目录绝对路径','',false)}</div>
+      <div id="installOptions" ${preferred?'':'hidden'}>
+        <label>安装方式<select name="mode">${option('copy','独立安装 · 完整副本')}${option('follow','共享安装 · 跟随公共版')}${option('pin','共享安装 · 锁定此版本')}${sourceMode==='external'?option('external','共享安装 · 直接联接外部原包'):''}</select></label>
+        <small id="modeHint">项目默认独立安装，方便随项目迁移。</small>
+        ${!preferred&&targets.length>1?`<details><summary>同时安装到其他位置</summary>${targets.map((t,i)=>`<label class="review"><input type="checkbox" name="extra" value="${i}"><span>${escape(t.label+' · '+t.source)}${path(t.path)}</span></label>`).join('')}</details>`:''}
+      </div>
       <p>预览后再创建缺失目录。同名冲突会跳过，不替换已有包。第三方工具的识别规则需要自行核对。</p>`,
       'lib-target','预览安装');
   }
@@ -129,12 +136,12 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
     const count=items.filter(i=>i.status.startsWith('待')).length;
     const verb={collect:'收藏',install:'安装',uninstall:'卸载'}[operation];
     const info=operation==='collect'?'正文、脚本和附件将完整保存在本机数据库。请确认包内没有隐私文件或密钥。':
-      operation==='uninstall'?'卸载前自动保存完整收藏，原目录中的对应实例将被移除。共享此路径的所有工具都会受影响。':
-      '只向目标写入完整副本，不执行技能。共享路径可能被其他工具读取。项目副本可能进入版本控制。';
+      operation==='uninstall'?'独立安装先收藏再卸载。联接只移除入口，真实文件保留。使用同一入口的工具都会受影响。':
+      '独立安装写入完整副本。共享安装创建 Windows 目录联接，通过任一入口修改都会影响原包。工具是否实际加载需在宿主中核实。';
     dialog(verb+'预览',`<p class="hint">${info}</p>${target?path(target.path):''}
       ${items.map(i=>`<div class="transferItem"><div class="bar"><b>${escape(sig(i))}</b>${tag(i.status,i.status.startsWith('待')?'ok':'warn')}</div>
         <small>${i.files} 个文件 · ${size(i.bytes)}${i.consumers.length?' · '+escape(i.consumers.map(c=>c.label).join('、')):''}</small>
-        ${path(i.origin)}${i.target?path('→ '+i.target):''}</div>`).join('')}
+        ${i.destination?tag(i.destination):''}${path(i.origin)}${i.link?path('入口 '+i.link.entry):''}${i.shared?hub.badge(i.shared.mode)+path('原包 '+i.shared.target):''}${i.target?path('→ '+i.target):''}</div>`).join('')}
       ${!count?'<p>没有需要执行的项目。</p>':''}`,count?'lib-apply:'+plan.planId:'','确认'+verb+' '+count+' 项');
   }
   async function deploy(b){
@@ -148,7 +155,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
         ${option('',matches.length?'跳过或选择来源':'没有可用来源，跳过')}
         ${matches.map(r=>option(r.live,r.path,matches.length===1)).join('')}</select></label>`;
     });
-    dialog('下发推荐技能','<p>同名多来源请明确选择。未安装的收藏可以从全局技能收藏单独安装。</p>'+choices.join(''),'lib-deploy','选择项目目录');
+    dialog('下发推荐技能','<p>同名多来源请明确选择。未安装的收藏可以从技能中心单独安装。</p>'+choices.join(''),'lib-deploy','选择项目目录');
   }
   async function action(btn){
     const [op,id,binding]=btn.dataset.action.slice(4).split(':');
@@ -158,7 +165,8 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
       for(const input of document.querySelectorAll(scope+' input[name="pick"]'))input.checked=select;
       return countSelection();
     }
-    if(['catalog','groups','saved'].includes(op)){tab=op;return render()}
+    if(op.startsWith('hub-'))return hub.action(op.slice(4),id);
+    if(['catalog','groups','saved','public','origins'].includes(op)){tab=op;return render()}
     if(op==='tool'){toolsTab=id;return render()}
     if(op==='suggestClaude'){
       btn.closest('form').elements.claude.value=getState().defaults.claude;
@@ -180,7 +188,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
     }
     if(op==='recommend'){
       cache=await api('library');
-      if(!cache.groups.length)return notify('请先在全局技能收藏中创建组合');
+      if(!cache.groups.length)return notify('请先在技能中心中创建组合');
       return dialog('从组合添加推荐',`<p>将技能名称加入当前草稿。保存后才更新项目推荐，不安装文件。</p>
         <label>技能组合<select name="group">${cache.groups.map(g=>option(g.id,g.name)).join('')}</select></label>`,
         'lib-recommend:'+id,'添加到草稿');
@@ -208,6 +216,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
   }
   async function submit(op,id,form){
     const values=new FormData(form);
+    if(op.startsWith('lib-hub-'))return hub.submit(op.slice(8),id,values);
     let message='已保存';
     if(op==='lib-recommend'){
       const group=cache.groups.find(g=>g.id===values.get('group'));
@@ -235,7 +244,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
       return choose({operation:'install',live,context:transfer.context},transfer.context);
     }else if(op==='lib-target'){
       const value=values.get('target');
-      const target=value==='custom'?{custom:values.get('customRoot')}:{target:transfer.targets[+value].ref};
+      const target=value==='custom'?{custom:values.get('customRoot')}:{mode:values.get('mode'),targets:[value,...values.getAll('extra')].map(i=>transfer.targets[+i].ref)};
       return preview({...transfer.payload,...target});
     }else if(op==='lib-forget'||op==='lib-ungroup'){
       await api('removeSaved',{id,kind:op==='lib-forget'?'favorite':'group',confirmed:true});
@@ -253,7 +262,19 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
   });
   document.addEventListener('change',e=>{
     if(e.target.name==='pick')countSelection();
-    if(e.target.id==='targetRoot')$('#customRoot').hidden=e.target.value!=='custom';
+    if(e.target.id==='targetRoot'){
+      const custom=e.target.value==='custom';
+      $('#customRoot').hidden=!custom;
+      $('#installOptions').hidden=custom;
+      const t=transfer.targets[+e.target.value];
+      const global=t&&!t.project&&['DSH 全局','Codex 登记目录'].includes(t.source);
+      e.target.form.elements.mode.value=global?transfer.sourceMode||'follow':'copy';
+      $('#modeHint').textContent=global?'全局目录推荐共享。单文件技能请选择独立安装。':'此位置建议独立安装。共享前请确认工具支持目录联接。';
+      for(const el of document.querySelectorAll('input[name="extra"]')){
+        el.disabled=el.value===e.target.value;
+        if(el.disabled)el.checked=false;
+      }
+    }
     if(e.target.name==='kind'){
       $('#suggestPath').textContent=e.target.value==='dsh'?getState().defaults.dshShared:getState().defaults.shared;
       $('#openCodeOptions').hidden=e.target.value!=='opencode';

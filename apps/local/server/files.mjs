@@ -71,7 +71,7 @@ export function artifact(root,relative){
   }
 }
 
-function textFile(root,relative){
+export function textFile(root,relative){
   const file=locate(root,relative);
   requireValue(lstatSync(file).size<=512*1024,'预览上限为 512 KiB');
   const bytes=readFileSync(file);
@@ -102,7 +102,7 @@ function inspect(root,dirs,kind,global,scope='all',source='user'){
       const [label,rank]=global?
         source==='custom'?['自定义',300]:source==='shared'?['用户共享',500]:[codex?'Codex 登记目录':'DSH 全局',400]:
         folder.startsWith('.dsh')?['DSH 项目',100]:['项目共享',200];
-      const location={path:path.join(root,relative),state:'未找到',source:label,rank:codex?null:rank};
+      const location={path:path.join(root,relative),state:'未找到',source:label,rank:codex?null:rank,links:[]};
       locations.push(location);
       let entries;
       try{
@@ -115,6 +115,7 @@ function inspect(root,dirs,kind,global,scope='all',source='user'){
       const found=[];
       for(const item of entries){
         if(item.name.startsWith('.'))continue;
+        if(item.isSymbolicLink()){location.links.push(item.name);continue}
         const part=item.isDirectory()?path.join(item.name,'SKILL.md'):
           !codex&&item.isFile()&&/\.md$/i.test(item.name)?item.name:null;
         if(!part)continue;

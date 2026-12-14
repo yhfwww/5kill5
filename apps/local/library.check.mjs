@@ -86,7 +86,7 @@ try{
   assert.equal(readFileSync(join(target,'city-research/assets/示例.txt'),'utf8'),skills[0][1]);
   assert.equal(existsSync(join(target,'quality-check')),false);
   await page.setViewportSize({width:390,height:844});
-  for(const section of ['lib-groups','lib-saved','lib-catalog']){
+  for(const section of ['lib-groups','lib-saved','lib-catalog','lib-public','lib-origins']){
     await click(section);await page.waitForSelector('.tabs .active');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+section);
   }
@@ -124,6 +124,32 @@ try{
   assert.ok(existsSync(join(root,'项目 B/.opencode/skills/prepare/SKILL.md')));
   assert.ok(!existsSync(join(root,'项目 B/.agents')));
   console.log('OpenCode UI passed: registration, rule editing, group restore and project deployment');
+  if(process.platform==='win32'){
+    const hub=join(root,'独立技能库');
+    file('独立技能库/clarify/SKILL.md','---\nname: clarify\ndescription: 明确项目需求\n---\n验证联接');
+    await manage('agents',{kind:'dsh',path:join(root,'dsh')});
+    await click('library');await click('lib-origins');await click('lib-hub-source:');
+    await page.fill('dialog input[name="path"]',hub);
+    await submit('lib-hub-source');await submit('lib-hub-apply');
+    await has('移除来源');await click('lib-public');
+    const external=page.locator('.hubEntry').filter({hasText:'clarify'});
+    await external.getByText('安装到…').click();
+    const value=await page.locator('#targetRoot option').filter({hasText:'DSH 全局'}).getAttribute('value');
+    await page.selectOption('#targetRoot',value);
+    assert.equal(await page.inputValue('select[name="mode"]'),'external');
+    await page.selectOption('select[name="mode"]','follow');
+    await submit('lib-target');await has('跟随公共版');await submit('lib-apply');
+    await has('1 个已知入口');await shot('skills-hub');
+    await click('lib-origins');await has('解除联接');
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'junction overflow');
+    await shot('skills-hub-mobile');
+    await page.getByText('解除联接',{exact:true}).click();await submit('lib-hub-apply');
+    await has('未发现联接');
+    assert.equal(existsSync(join(root,'dsh/skills/clarify')),false);
+    assert.ok(existsSync(join(fx.dir,'skills-hub/active/clarify/SKILL.md')));
+    console.log('Hub UI passed: register external source, shared install, mobile, detach while retaining package');
+  }
   assert.deepEqual(errors,[]);
   console.log('Library UI passed: grant, search, multi-save, group, restart without agents, install to a new custom folder and narrow views');
 }finally{

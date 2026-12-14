@@ -9,18 +9,24 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import {unzipSync} from 'fflate';
 import {build} from '../../scripts/package-windows.mjs';
-import {readJSON} from './boot/common.mjs';
-import {version} from './server/updates.mjs';
+import {readJSON,validVersion,newer} from './boot/common.mjs';
+import {version as current} from './server/updates.mjs';
+import {assetName} from './server/update-package.mjs';
+const previous=process.argv.find(s=>s.startsWith('--from='))?.slice(7);
+if(previous)assert.ok(validVersion(previous)&&newer(current,previous));
+const version=previous||current;
+const archive=v=>join(import.meta.dirname,'../../dist','v'+v,assetName(v));
 const {chromium}=createRequire(import.meta.url)('playwright');
 const tmp=mkdtempSync(join(tmpdir(),'5kill5-升级 '));
 const home=join(tmp,'5KILL5-v'+version+'-windows-x64'),dir=join(tmp,'数据');
 const key=generateKeyPairSync('ed25519').privateKey;
-const v2='7.6.1',bad='7.6.2',testZip=join(tmp,'upgrade.zip');
+const v2=previous?current:'7.6.1',bad='7.6.2',testZip=join(tmp,'upgrade.zip');
 const logs=[];
 let browser,proc;
 function initial(){
-  const files=unzipSync(build(key));
+  const files=unzipSync(previous?readFileSync(archive(previous)):build(key));
   for(const [name,bytes] of Object.entries(files)){
+    assert.ok(name.startsWith('5KILL5-v'+version+'-windows-x64/')&&!name.split('/').includes('..')&&!/[\\:]/.test(name));
     const file=join(tmp,name);
     mkdirSync(dirname(file),{recursive:true});
     writeFileSync(file,bytes);
@@ -37,8 +43,8 @@ async function waitForBoot(index){
 }
 try{
   initial();
-  console.log('Initial Windows ZIP built');
-  writeFileSync(testZip,build(key,{version:v2}));
+  console.log('Windows ZIP upgrade',version,'→',v2);
+  writeFileSync(testZip,previous?readFileSync(archive(current)):build(key,{version:v2}));
   const {NODE_PATH,NODE_OPTIONS,...env}=process.env;
   proc=fork(join(home,'boot/launcher.mjs'),[],{cwd:home,silent:true,
     execPath:join(home,'versions',version,'runtime','node.exe'),
@@ -102,6 +108,12 @@ try{
   assert.deepEqual(errors,[]);
   await browser.close();
   console.log('Upgrade OK: signed ZIP, browser confirmation, backup, restart, stable CLI and narrow screen');
+  if(previous){
+    const hub=await call(url2,key2,'hubList');
+    assert.equal(hub.root,join(dir,'skills-hub'));
+    assert.equal((await call(url2,key2,'state')).projects[0].name,'回归项目');
+    console.log('Release ZIPs passed: prior launcher, migrated database and skill center');
+  }else{
   const broken=build(key,{version:bad,override:{'apps/local/server/index.mjs':`import {DatabaseSync} from 'node:sqlite';
     import {join} from 'node:path';
     const db=new DatabaseSync(join(process.env.FIVEKILL5_DATA,'workspace.db'));
@@ -117,6 +129,7 @@ try{
   assert.equal((await call(url3,key3,'state')).projects[0].name,'回归项目');
   checkCli(url3);
   console.log('Rollback OK: rejected failing migration, restored original data, prior version and credentials');
+  }
 }finally{
   if(browser?.isConnected())await browser.close();
   if(proc?.connected){

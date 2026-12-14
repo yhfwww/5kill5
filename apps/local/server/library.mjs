@@ -3,7 +3,8 @@ import { randomUUID as uuid } from 'node:crypto';
 import { key,field,hash,globalFiles,projectFiles,requireValue,Failure,directory } from './files.mjs';
 import { resolveLocal,metadata } from './metadata.mjs';
 import { transaction } from './storage.mjs';
-import { readBundle,manifest,inspectTarget,destination,publish,uninstall } from './bundles.mjs';
+import { createHub } from './hub.mjs';
+import { manifest,inspectTarget,destination,publish,uninstall } from './bundles.mjs';
 
 function summary(bundle){
   const {entries,...info}=bundle;
@@ -23,6 +24,9 @@ function ids(list){
 
 export function skillLibrary(db,dir,{agent,project,binding}){
   const plans=new Map();
+  const hub=createHub(db,dir,{keep,load,savedId,inventory});
+  const globalView=(a,scope)=>hub.enrich(globalFiles(a,scope),a.kind);
+  const localView=(p,kind,cwd,scope)=>hub.enrich(projectFiles(p,kind,cwd,scope),kind);
   // v3 used only the content hash. In OpenCode identical bytes can define different IDs.
   const namedId=(digest,name)=>hash(JSON.stringify([digest,name]));
   function savedId({id,name}){
@@ -78,15 +82,17 @@ export function skillLibrary(db,dir,{agent,project,binding}){
     else{
       requireValue(data.kind==='favorite','请指定移除类型');
       requireValue(!db.prepare('SELECT 1 FROM saved_members WHERE skill_id=?').get(id),'该版本仍在组合中，请先修改组合',409);
+      requireValue(!db.prepare('SELECT 1 FROM hub_packs WHERE saved_id=?').get(id),'公共库仍在使用此版本，无法移除',409);
       db.prepare('DELETE FROM saved_skills WHERE id=?').run(id);
     }
     return {};
   }
   // An inventory entry refers to one physical path even when several agents see it.
   function inventory(filter={}){
-    const all=new Map(),locations=[],warnings=[],targets=[];
+    const all=new Map(),locations=[],warnings=[],targets=[],links=[];
     const add=(data,a,p,b)=>{
       const label=a.name+(p?' · '+p.name:'');
+      for(const link of data.links)links.push({link,label,context:{agent:a.id,binding:b?.id,cwd:filter.cwd||'.'}});
       for(const warning of data.warnings)warnings.push(label+' · '+warning);
       for(const loc of data.locations){
         const ref={agent:a.id,binding:b?.id,cwd:filter.cwd||'.',root:hash(key(loc.path))};
@@ -106,24 +112,24 @@ export function skillLibrary(db,dir,{agent,project,binding}){
     };
     for(const a of db.prepare('SELECT * FROM agents WHERE active=1').all()){
       if(filter.agent&&a.id!==filter.agent)continue;
-      const global=globalFiles(a,'skills');
+      const global=globalView(a,'skills');
       add(global,a);
       for(const b of db.prepare('SELECT * FROM active_bindings WHERE agent_id=?').all(a.id)){
         if(filter.binding&&filter.binding!==b.id)continue;
         const p=project(b.project_id);
         try{
-          const local=projectFiles(p,a.kind,filter.cwd||'.','skills');
+          const local=localView(p,a.kind,filter.cwd||'.','skills');
           resolveLocal([...local.skills,...global.skills.map(s=>({...s}))],a.kind);
           add(local,a,p,b);
         }catch(e){warnings.push(a.name+' · '+p.name+' · '+e.message)}
       }
     }
-    return {rows:[...all.values()],locations,targets,warnings,runtime:{verified:false}};
+    return {rows:[...all.values()],locations,targets,warnings,links:hub.allLinks(links,locations),runtime:{verified:false}};
   }
   function entry(data){
-    const bundle=data.live?readBundle(requireLive(inventory(data.context||{}),data.live)):load(data.id);
+    const bundle=data.live?hub.read(requireLive(inventory(data.context||{}),data.live)):data.hub?hub.bundle(data.hub):load(data.id);
     const text=new TextDecoder('utf-8',{fatal:true}).decode(bundle.entries.find(e=>e.entry==='SKILL.md').contents);
-    return {...summary(bundle),id:data.live?savedId(bundle):data.id,text,entries:bundle.entries.map(e=>({name:e.entry,size:e.contents?.length??null}))};
+    return {...summary(bundle),id:data.live||data.hub?savedId(bundle):data.id,text,entries:bundle.entries.map(e=>({name:e.entry,size:e.contents?.length??null}))};
   }
   function requireLive(scan,id){
     const file=scan.rows.find(f=>f.live===id);
@@ -153,34 +159,57 @@ export function skillLibrary(db,dir,{agent,project,binding}){
   function prepare(data){
     const {operation}=data;
     requireValue(['collect','install','uninstall'].includes(operation),'未知技能操作');
+    if(data.targets){
+      requireValue(operation==='install'&&Array.isArray(data.targets)&&data.targets.length&&data.targets.length<=10,'请选择 1 到 10 个安装位置');
+      const used=new Set(),rows=[];
+      let bytes=0;
+      for(const ref of data.targets){
+        const part=prepare({...data,targets:null,custom:null,target:ref});
+        if(used.has(key(part.target.path)))continue;
+        used.add(key(part.target.path));
+        for(const row of part.rows){
+          bytes+=row.bundle.bytes;
+          requireValue(bytes<=128*1024*1024,'批量安装请分批处理');
+          rows.push({...row,target:part.target,info:{...row.info,destination:part.target.label}});
+        }
+      }
+      return {rows};
+    }
+    requireValue([data.live,data.saved,data.hub].filter(Boolean).length===1,'请选择一种来源');
     const fromLive=!!data.live;
-    requireValue(fromLive||operation==='install','请选择已安装技能');
+    requireValue(fromLive||operation==='install'||data.hub&&operation==='collect','请选择已安装技能');
     const scan=fromLive?inventory(operation==='uninstall'?{}:data.context||{}):null;
-    const list=ids(data.live||data.saved);
+    const list=ids(data.live||data.saved||data.hub);
     const target=operation==='install'?targetInfo(data):null;
+    if(target)hub.writable(target.path);
     const seen=new Set();
     let total=0;
     const rows=list.map(source=>{
       const file=fromLive?requireLive(scan,source):null;
       if(file)requireValue(!protectedPath(file.path),'系统或插件托管技能只读');
-      const bundle=file?readBundle(file):load(source);
+      const bundle=file?hub.read(file):data.hub?hub.bundle(source):load(source);
       total+=bundle.bytes;
       requireValue(total<=128*1024*1024,'请分批处理，单次上限 128 MiB');
-      const info={...summary(bundle),source,consumers:file?.consumers||[]};
+      const info={...summary(bundle),source,link:file?.link,consumers:file?.consumers||[]};
       if(operation==='collect'){
         info.id=savedId(bundle);
         const exists=db.prepare('SELECT 1 FROM saved_skills WHERE id=?').get(info.id);
         info.status=exists||seen.has(info.id)?'已收藏':'待收藏';
         seen.add(info.id);
       }else if(operation==='uninstall'){
+        if(file.link){
+          info.status='待解除联接';
+          return {info,bundle,file};
+        }
         info.status='待卸载';
         const packRoot=file.layout==='bundle'?path.dirname(file.path):file.path;
+        hub.protect(packRoot,scan);
         const protectedRoots=[path.resolve(dir),...scan.locations.map(l=>l.path),
           ...db.prepare('SELECT root_path FROM projects').all().map(p=>p.root_path),
           ...db.prepare('SELECT home_key,shared_path,claude_path FROM agents').all().flatMap(a=>[a.home_key,a.shared_path,a.claude_path].filter(Boolean))];
         requireValue(!protectedRoots.some(root=>contains(packRoot,root)),'技能包含已登记目录或工作台数据，禁止卸载');
       }else{
-        if(!file)info.id=source;
+        if(!file&&!data.hub)info.id=source;
         if(target.kind==='opencode'){
           bundle.name=bundle.layout==='flat'?path.basename(bundle.origin).replace(/\.md$/i,''):path.basename(path.dirname(bundle.origin));
           info.name=bundle.name;
@@ -190,6 +219,10 @@ export function skillLibrary(db,dir,{agent,project,binding}){
         requireValue(!seen.has(name),'同名技能请只选择一个版本');
         seen.add(name);
         Object.assign(info,inspectTarget(target.path,bundle));
+        if(info.status==='待安装'){
+          hub.writable(info.target);
+          if(hub.recorded(info.target))info.status='已有联接记录，请先在技能来源中修复或移除记录';
+        }
         const collision=target.existing?.find(entry=>entry.name===bundle.name);
         if(collision&&info.status==='待安装'){
           info.status='同名冲突';
@@ -199,6 +232,16 @@ export function skillLibrary(db,dir,{agent,project,binding}){
           const entry=bundle.entries.find(e=>e.entry==='SKILL.md');
           const checks=metadata(new TextDecoder().decode(entry.contents),bundle.name,target.kind);
           if(checks.issues.length||target.kind==='codex'&&bundle.layout==='flat')info.status='格式不兼容';
+        }
+      }
+      if(operation==='install'&&data.mode&&data.mode!=='copy'&&info.status==='待安装'){
+        requireValue(process.platform==='win32'&&target.ref,'共享安装仅支持 Windows 已登记目录');
+        if(bundle.layout!=='bundle')info.status='单文件请独立安装';
+        else{
+          if(data.mode==='external')requireValue(data.hub,'请从外部库选择原包');
+          const s=hub.describe(bundle,data.mode);
+          info.shared=s;
+          if(s.baseline&&(s.prior!==bundle.id||s.baseline!==bundle.id))info.status='公共版本冲突';
         }
       }
       return {info,bundle,file};
@@ -225,16 +268,20 @@ export function skillLibrary(db,dir,{agent,project,binding}){
     requireValue(pending.signature===JSON.stringify({operation,target,items:rows.map(r=>r.info)}),'来源或目标已变化，未执行，请重新预览',409);
     const tasks=rows.filter(r=>r.info.status.startsWith('待'));
     if(operation==='collect'||operation==='uninstall')transaction(db,()=>{
-      for(const row of tasks)keep(row.bundle);
+      for(const row of tasks)if(operation==='collect'||!row.file.link)keep(row.bundle);
     });
     const results=[];
-    for(const {bundle,info,file} of tasks){
+    for(const {bundle,info,file,target:dest=target} of tasks){
       try{
         if(operation==='install'){
-          const root=destination(target.path,dir,true);
-          publish(root,bundle);
+          const root=destination(dest.path,dir,true);
+          if(info.shared)hub.install(info.target,bundle,info.shared,dest.ref);
+          else publish(root,bundle);
         }
-        if(operation==='uninstall')uninstall(file,bundle);
+        if(operation==='uninstall'){
+          if(file.link)hub.detach(file.link);
+          else uninstall(file,bundle);
+        }
         results.push({name:info.name,ok:true});
       }catch(error){
         results.push({name:info.name,ok:false,message:error instanceof Failure?error.message:'文件操作失败，请检查权限及目录占用'});
@@ -242,9 +289,10 @@ export function skillLibrary(db,dir,{agent,project,binding}){
     }
     return {results,skipped:rows.length-tasks.length};
   }
-  return function handle(op,data){
+  function handle(op,data={}){
     try{
       switch(op){
+        case 'hubList':case 'hubPlan':case 'hubApply':return hub.handle(op,data);
         case 'library':return {saved:saved(),groups:groups()};
         case 'catalog':return inventory(data);
         case 'skillDetails':return entry(data);
@@ -259,5 +307,6 @@ export function skillLibrary(db,dir,{agent,project,binding}){
       if(e.code?.startsWith('E')&&!e.code.startsWith('ERR_'))throw new Failure('无法访问技能文件或目标目录，请刷新并检查权限');
       throw e;
     }
-  };
+  }
+  return Object.assign(handle,{globalView,localView});
 }

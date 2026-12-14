@@ -8,7 +8,7 @@ export function openStore(dir){
   const db=new DatabaseSync(join(dir,'workspace.db'));
   try{
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2500');
-    const files=['001_workspace.sql','002_access.sql','003_library.sql','004_opencode.sql'];
+    const files=['001_workspace.sql','002_access.sql','003_library.sql','004_opencode.sql','005_hub.sql'];
     const version=db.prepare('PRAGMA user_version').get().user_version;
     if(version>files.length)throw Error('数据库版本过高，请升级管理台');
     if(version>0&&version<files.length){

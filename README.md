@@ -8,13 +8,15 @@
 
 从 v0.2.0 免安装版开始，进入「版本与更新」检查新版，下载或选择带发布签名的官方 ZIP。确认后启动器自动备份、切换版本并重启。源码工作区通过 Git 更新。[用户指南](apps/local/README.md#版本与更新) · [发行与回退说明](docs/redesign/05-updates.md)
 
-## 本机源码版 · 规则编辑与全局技能收藏
+## 本机源码版 · 规则编辑与技能中心
 
 Windows 使用 Node.js 24.16 或更高的 24.x 版本。双击 [start-local.cmd](start-local.cmd)，首次缺少依赖时会通过 npm 安装。也可以在仓库根目录执行 `npm.cmd install --ignore-scripts` 后运行 `npm.cmd run local:dev`。浏览器打开 [本机工作台](http://127.0.0.1:5515)，粘贴启动终端显示的管理码。保留终端窗口，按 Ctrl+C 停止。
 
 手动登记工具后，可在「Agent 代理工具」编辑已有的全局 AGENTS.md，无需关联项目。OpenCode 默认登记 `%USERPROFILE%\.config\opencode`，详见 [OpenCode 接入说明](apps/local/README.md#接入-opencode)。项目规则从「项目规则」编辑。确认保存前展示差异，保存时备份原文。支持查看 SKILL.md、下发推荐技能、通过 CLI 提交产物建议并在网页确认收录。
 
-在「全局技能收藏」中，从「全部已安装」选择技能，保存完整副本。勾选收藏版本后可创建常用组合。即使移除所有 Agent，也可以将单个技能或整个组合恢复到新工具的技能目录。[操作说明与测试](apps/local/README.md)。
+在「技能中心」中，从「全部已安装」选择技能，保存完整副本。勾选收藏版本后可创建常用组合。即使移除所有 Agent，也可以将单个技能或整个组合恢复到新工具的技能目录。[操作说明与测试](apps/local/README.md)。
+
+**v0.3.0** 支持 Windows 目录联接。可授权读取已有联接、接入外部技能库，或让 5KILL5 托管共享包。安装时选择独立副本、跟随公共版或锁定版本。解除联接保留原包。[共享安装与迁移](apps/local/README.md#Windows-共享安装)
 
 ## 独立设计预览
 

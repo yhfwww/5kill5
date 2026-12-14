@@ -11,6 +11,13 @@
 textarea[name=custom]{min-height:80px}
 .skillRoot+.skillRoot{margin-top:8px}
 #suggestPath{margin-left:4px}
+.hubEntry{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:18px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.hubEntry details,#installOptions details{padding:8px 0;color:var(--green);font-size:13px}
+.hubRoute{border-left:2px solid #a9c8bd;margin:8px 0;padding:1px 10px}
+.hubEntry b{font-size:16px}
+.shelfRow>.buttons{max-width:290px}
+#installOptions .review span{min-width:0}
+.tabs{flex-wrap:wrap}
 @media(max-width:800px){
 .shelfRow{grid-template-columns:auto minmax(0,1fr);align-items:start}
 .shelfRow>.buttons{grid-column:2}

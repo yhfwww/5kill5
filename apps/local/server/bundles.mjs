@@ -77,6 +77,11 @@ export function destination(input,store,create=false){
   requireValue(root!==base,'不能安装到磁盘根目录');
   const data=key(path.resolve(store)),dest=key(root);
   requireValue(data!==dest&&!dest.startsWith(data+path.sep)&&!data.startsWith(dest+path.sep),'目标不能与工作台数据目录重叠');
+  return ensureLocal(root,create);
+}
+export function ensureLocal(root,create=false){
+  const base=path.parse(root).root;
+  requireValue(root!==base&&path.isAbsolute(root)&&(process.platform!=='win32'||/^[a-z]:[\\/]/i.test(root)),'只允许本机目录');
   let cursor=base;
   for(const part of root.slice(base.length).split(path.sep)){
     cursor=path.join(cursor,segment(part));

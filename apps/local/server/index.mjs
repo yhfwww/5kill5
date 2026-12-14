@@ -12,6 +12,7 @@ import {limit} from './update-package.mjs';
 const assets=new Map([
   ['/', ['web/index.html','text/html']],
   ['/app.js',['web/app.js','text/javascript']],
+  ['/hub.js',['web/hub.js','text/javascript']],
   ['/library.js',['web/library.js','text/javascript']],
   ['/library.css',['web/library.css','text/css']],
   ['/updates.js',['web/updates.js','text/javascript']],
