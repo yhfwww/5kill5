@@ -19,7 +19,7 @@ const defaults={
   shared:path.join(homedir(),'.agents'),
   dshShared:process.env.DSH_AGENTS_HOME||path.join(homedir(),'.agents')
 };
-export function workspace(db,dir){
+export function workspace(db,dir,root=null){
   function get(sql,value){
     const row=db.prepare(sql).get(field(value));
     requireValue(row,'记录不存在或已经移出管理',404);
@@ -103,7 +103,9 @@ export function workspace(db,dir){
           if(!data.read&&!data.report)return {};
           const token=secret();
           db.prepare('INSERT INTO binding_keys VALUES(?,?)').run(b.id,hash(token));
-          return {token,project_id:b.project_id,tool:b.kind,cli:fileURLToPath(new URL('../cli/index.mjs',import.meta.url))};
+          return {token,project_id:b.project_id,tool:b.kind,
+            cli:root?path.join(root,'boot','cli.mjs'):fileURLToPath(new URL('../cli/index.mjs',import.meta.url)),
+            runtime:root?path.dirname(process.execPath):null};
         });
       }
       case 'recommendations':{

@@ -2,7 +2,13 @@
 
 5KILL5 正在重构为 Windows 本地 Agent 项目管理台。用户手动指定项目与 Agent，在工具视图管理全局 AGENTS.md 和完整技能包，在项目中管理项目规则、各工具的推荐技能和经人工确认的产物。当前支持 Codex、DSH 和 OpenCode。
 
-## 本机开发版 · 规则编辑与全局技能收藏
+## Windows 免安装版与升级
+
+从 [GitHub Releases](https://github.com/yhfwww/5kill5/releases) 下载 Windows x64 ZIP，完整解压后双击 `start-local.cmd`。从 v0.1.0 升级时，先停止旧服务并备份数据，再把新版解压到新目录。继续使用原来的数据目录即可。
+
+从 v0.2.0 免安装版开始，进入「版本与更新」检查新版，下载或选择带发布签名的官方 ZIP。确认后启动器自动备份、切换版本并重启。源码工作区通过 Git 更新。[用户指南](apps/local/README.md#版本与更新) · [发行与回退说明](docs/redesign/05-updates.md)
+
+## 本机源码版 · 规则编辑与全局技能收藏
 
 Windows 使用 Node.js 24.16 或更高的 24.x 版本。双击 [start-local.cmd](start-local.cmd)，首次缺少依赖时会通过 npm 安装。也可以在仓库根目录执行 `npm.cmd install --ignore-scripts` 后运行 `npm.cmd run local:dev`。浏览器打开 [本机工作台](http://127.0.0.1:5515)，粘贴启动终端显示的管理码。保留终端窗口，按 Ctrl+C 停止。
 

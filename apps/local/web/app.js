@@ -10,7 +10,7 @@ const textInput=(name,title,value='',required=true)=>`<label>${title}<input type
 const tabs={projects:'项目',rules:'项目规则',skills:'推荐技能',outputs:'产物',tools:'Agent 代理工具',library:'全局技能收藏'};
 const view=$('#view'),modal=$('#modal');
 let admin=sessionStorage.getItem('admin'),state,page='projects',pid,aid,cwd='.',timer,renderId=0;
-let files=[],library;
+let files=[],library,updates;
 const project=()=>state.projects.find(p=>p.id===pid);
 const tool=id=>state.agents.find(a=>a.id===id);
 const bindings=()=>state.bindings.filter(b=>b.project_id===pid);
@@ -20,8 +20,9 @@ function notify(text){
   timer=setTimeout(()=>$('#notice').textContent='',3600);
 }
 async function api(op,data={}){
+  const upload=data instanceof File;
   const response=await fetch('/local/v1/manage/'+op,{
-    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+admin},body:JSON.stringify(data)
+    method:'POST',headers:{'Content-Type':upload?'application/zip':'application/json',Authorization:'Bearer '+admin},body:upload?data:JSON.stringify(data)
   });
   const result=await response.json();
   if(response.status===403){lock();throw Error(result.error)}
@@ -149,6 +150,16 @@ async function render(){
   const next=await api('state');
   if(revision!==renderId)return;
   state=next;
+  if(state.updates){
+    if(!updates){
+      const {createUpdates}=await import('./updates.js');
+      if(revision!==renderId)return;
+      updates=createUpdates({api,escape,button,check,dialog,notify,render,isOpen:()=>page==='updates'&&!!admin});
+      tabs.updates='版本与更新';
+    }
+    $('#build').textContent=(state.updates.portable?'本机版':'源码版')+' v'+state.updates.version;
+    updates.watch(state.updates);
+  }
   if(state.skillLibrary&&!library){
     const {createLibrary}=await import('./library.js');
     if(revision!==renderId)return;
@@ -161,9 +172,15 @@ async function render(){
   files=[];
   $('#nav').innerHTML=Object.entries(tabs).map(([id,title],i)=>
     (i===0?'<small>工作空间</small>':i===4?'<small>管理</small>':'')+
-    button(id,`<span>${['▤','≡','◇','□','◎','☆'][i]}</span>${title}`,id===page?'active':'')).join('');
+    button(id,`<span>${['▤','≡','◇','□','◎','☆','↻'][i]}</span>${title}`,id===page?'active':'')).join('');
+  if(state.updates)updates.badge(state.updates.latest);
   $('#crumb').textContent='本机工作台　/　'+tabs[page];
   view.innerHTML=empty('读取中…');
+  if(page==='updates'){
+    const html=await updates.page();
+    if(revision===renderId)view.innerHTML=html;
+    return;
+  }
   if(page==='library'){
     const html=library?await library.shelf():empty('请重启本机服务，刷新后使用全局技能收藏。');
     if(revision===renderId)view.innerHTML=html;
@@ -236,6 +253,7 @@ async function action(btn){
   const [op,id]=btn.dataset.action.split(':');
   if(op==='close')return modal.close();
   if(op==='lock'||!admin)return lock();
+  if(op.startsWith('upd-'))return updates.action(op);
   if(op.startsWith('lib-'))return library.action(btn);
   if(Object.hasOwn(tabs,op)){page=op;return render()}
   if(op==='refresh')return render();
@@ -290,6 +308,7 @@ async function submit(form){
     return;
   }
   if(op==='cwd'){cwd=values.cwd.trim()||'.';return render()}
+  if(op.startsWith('upd-'))return updates.submit(op,id,form);
   if(op.startsWith('lib-'))return library.submit(op,id,form);
   if(op==='planRule')return previewRule(id,{text:values.text});
   if(op==='applyRule'){
@@ -311,8 +330,9 @@ async function submit(form){
   await render();
   if(result.token){
     const cli=escape(result.cli.replaceAll("'","''"));
+    const runtime=result.runtime?"$env:Path='"+escape(result.runtime.replaceAll("'","''"))+";'+$env:Path\n":'';
     dialog('本次授权凭据',`<p>仅交给当前项目的 ${result.tool}。在启动工具的 PowerShell 中执行下方命令，提示时粘贴凭据。不要写入仓库或共享规则。</p>
-      <pre class="content">$env:FIVEKILL5_CLI='${cli}'\n$env:FIVEKILL5_PORT='${location.port}'\n$env:FIVEKILL5_PROJECT_ID='${result.project_id}'\n$env:FIVEKILL5_TOOL='${result.tool}'\n$env:FIVEKILL5_TOKEN=[System.Net.NetworkCredential]::new('',(Read-Host '输入凭据' -AsSecureString)).Password</pre>
+      <pre class="content">${runtime}$env:FIVEKILL5_CLI='${cli}'\n$env:FIVEKILL5_PORT='${location.port}'\n$env:FIVEKILL5_PROJECT_ID='${result.project_id}'\n$env:FIVEKILL5_TOOL='${result.tool}'\n$env:FIVEKILL5_TOKEN=[System.Net.NetworkCredential]::new('',(Read-Host '输入凭据' -AsSecureString)).Password</pre>
       <label>本次凭据<input type="text" readonly id="issued" value="${result.token}"></label>
       <p>只显示一次。重新保存权限将撤销旧凭据。</p>`);
     $('#issued').select();
