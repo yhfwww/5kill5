@@ -18,6 +18,11 @@ Windows 使用 Node.js 24.16 或更高的 24.x 版本。双击 [start-local.cmd]
 
 **v0.3.0** 支持 Windows 目录联接。可授权读取已有联接、接入外部技能库，或让 5KILL5 托管共享包。安装时选择独立副本、跟随公共版或锁定版本。解除联接保留原包。[共享安装与迁移](apps/local/README.md#Windows-共享安装)
 
+## 产品规划与待办
+
+- [MCP 与凭据管理需求定稿](docs/redesign/06-mcp-credentials.md) · 已确认范围，等待开发指令。用户自行启动 Agent。
+- [未来 TODO · 让 5KILL5 自身提供 MCP Server](TODO.md) · 未排期，与管理第三方 MCP 分开验收。
+
 ## 独立设计预览
 
 在浏览器中打开 [apps/local/prototype/index.html](apps/local/prototype/index.html)。默认加载虚构项目，可点「体验首次使用」进入空白工作台。原型不读写真实项目，刷新后重置。SQLite 结构可独立测试，尚未接入页面。
