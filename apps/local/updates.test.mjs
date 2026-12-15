@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {join} from 'node:path';
-import {existsSync} from 'node:fs';
+import {existsSync,mkdirSync} from 'node:fs';
 import {fixture} from './test-fixture.mjs';
 import {newer,readJSON} from './boot/common.mjs';
 import {signedZip} from '../../scripts/package-windows.mjs';
@@ -71,7 +71,34 @@ test('GitHub check and auto-download never install, skip, postpone, consent, rej
   const {install}=await offline.handle('updateInstall',{id:offline.status().candidate.id,confirmed:true});
   assert.equal(readJSON(join(root,'versions',install.stage,'package.json')).version,next);
   await svc.handle('updateSettings',{automatic:false,autoDownload:true});
-  assert.equal(updateService(options).status().autoDownload,false);
+  const paused=updateService(options);
+  assert.equal(paused.status().autoDownload,true);
+  const count=urls.length;
+  paused.tick();
+  assert.equal(urls.length,count);
+  await paused.handle('updateCheck');
+  assert.equal(urls.length,count+1);
+  assert.equal(paused.status().candidate,null);
+});
+test('preference pairs survive restarts, source editing and failed writes',async t=>{
+  const fx=await fixture();
+  t.after(()=>fx.close());
+  const {root,dir}=fx;
+  for(const automatic of [false,true])for(const autoDownload of [false,true]){
+    const saved=await updateService({root,dir}).handle('updateSettings',{automatic,autoDownload});
+    const restarted=updateService({root,dir}).status();
+    for(const s of [saved,restarted,readJSON(join(dir,'updates.json'))]){
+      assert.deepEqual([s.automatic,s.autoDownload],[automatic,autoDownload]);
+    }
+  }
+  await updateService({dir}).handle('updateSettings',{automatic:false,autoDownload:false});
+  assert.equal(updateService({root,dir}).status().autoDownload,true);
+  const blocked=join(root,'blocked');
+  mkdirSync(join(blocked,'updates.json'),{recursive:true});
+  const svc=updateService({dir:blocked,root});
+  await assert.rejects(svc.handle('updateSettings',{automatic:true,autoDownload:true}));
+  assert.equal(svc.status().automatic,false);
+  assert.equal(svc.status().autoDownload,false);
 });
 test('management only: agent token cannot install or read backups, no self-update of source checkout',async t=>{
   const fx=await fixture();

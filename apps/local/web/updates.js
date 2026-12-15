@@ -55,8 +55,10 @@ export function createUpdates({api,escape:e,button,check,dialog,notify,render,is
         <form data-op="upd-upload"><label>发行包<input type="file" name="zip" accept=".zip" required></label>
         <button ${busy?'disabled':''}>验证升级包</button></form></section>`:''}</div>
       <div class="stack"><section><h2>更新偏好</h2>
-        <form data-op="upd-settings">${check('automatic','自动检查更新',automatic)}
+        <form data-op="upd-settings"><fieldset class="updateChoices" ${busy?'disabled':''}>${check('automatic','自动检查更新',automatic)}
         ${portable?check('download','自动下载，手动安装',autoDownload):''}
+        ${portable?'<p class="sub downloadPaused">自动检查已关闭，自动下载暂时停用。重新开启检查后将沿用此选择。</p>':''}
+        </fieldset>
         <p class="sub">${offline?'已启用离线模式，本次运行不会联网。':'开启后每天向 GitHub 检查一次稳定版本。不会上传项目、收藏或本机配置。'}</p>
         <div class="buttons"><button ${busy?'disabled':''}>保存偏好</button></div></form></section>
       <section><h2>本机数据</h2><p>当前数据目录</p>${path(dir)}
@@ -76,7 +78,7 @@ export function createUpdates({api,escape:e,button,check,dialog,notify,render,is
       notify(message);
       return s;
     }catch(err){
-      if(isOpen())await render();
+      if(isOpen()&&op!=='updateSettings')await render();
       notify(err.message);
     }finally{if(area)area.inert=false}
   }

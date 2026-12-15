@@ -8,7 +8,8 @@ const empty=text=>`<div class="empty">${text}</div>`;
 const option=(value,text,selected=false)=>`<option value="${escape(value)}" ${selected?'selected':''}>${escape(text)}</option>`;
 const check=(name,text,selected=false)=>`<label class="check"><input type="checkbox" name="${name}" ${selected?'checked':''}>${text}</label>`;
 const textInput=(name,title,value='',required=true)=>`<label>${title}<input type="text" name="${name}" value="${escape(value)}" ${required?'required':''}></label>`;
-const tabs={projects:'项目',rules:'项目规则',skills:'推荐技能',outputs:'产物',tools:'Agent 代理工具',library:'技能中心'};
+const tabs={projects:'项目',rules:'项目规则',skills:'推荐技能',outputs:'产物',tools:'Agent 代理工具',library:'技能中心',guide:'使用文档'};
+const icons={projects:'▤',rules:'≡',skills:'◇',outputs:'□',tools:'◎',library:'☆',guide:'☷',updates:'↻'};
 const view=$('#view'),modal=$('#modal');
 let admin=sessionStorage.getItem('admin'),state,page='projects',pid,aid,cwd='.',timer,renderId=0;
 let files=[],library,updates;
@@ -173,10 +174,15 @@ async function render(){
   files=[];
   $('#nav').innerHTML=Object.entries(tabs).map(([id,title],i)=>
     (i===0?'<small>工作空间</small>':i===4?'<small>管理</small>':'')+
-    button(id,`<span>${['▤','≡','◇','□','◎','☆','↻'][i]}</span>${title}`,id===page?'active':'')).join('');
+    button(id,`<span>${icons[id]}</span>${title}`,id===page?'active':'')).join('');
   if(state.updates)updates.badge(state.updates.latest);
   $('#crumb').textContent='本机工作台　/　'+tabs[page];
   view.innerHTML=empty('读取中…');
+  if(page==='guide'){
+    const {renderGuide}=await import('./guide.js');
+    if(revision===renderId)renderGuide(view);
+    return;
+  }
   if(page==='updates'){
     const html=await updates.page();
     if(revision===renderId)view.innerHTML=html;

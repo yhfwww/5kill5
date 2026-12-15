@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fixture } from './test-fixture.mjs';
 const { chromium }=createRequire(import.meta.url)('playwright');
+process.env.FIVEKILL5_OFFLINE='1';
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const fx=await fixture();
 try{
@@ -18,6 +19,24 @@ try{
   await page.goto(fx.app.url);
   await fill('admin',fx.app.admin);await submit('login');
   await has('添加第一个项目');
+  await click('guide');await has('接入第一个项目');
+  const search=page.getByRole('searchbox',{name:'搜索使用文档'});
+  assert.equal(await page.locator('.guideMenu button').count(),8);
+  if(process.env.PREVIEW_OUT)await page.screenshot({path:join(process.env.PREVIEW_OUT,'guide.png'),fullPage:true});
+  await search.fill('junction');
+  await has('让多个工具共用一份技能');
+  assert.equal(await page.locator('.guideMenu button').count(),1);
+  await search.fill('没有这个章节');
+  await has('未找到相关章节');
+  await search.fill('');
+  await page.locator('.guideMenu button[value=updates]').click();
+  await page.locator('.guideArticle button').click();
+  await has('更新偏好');
+  await page.check('[name=automatic]');
+  await submit('upd-settings');await has('偏好已保存');
+  await page.reload();await click('updates');
+  assert.ok(await page.isChecked('[name=automatic]'));
+  await click('projects');
   const title='调研 · 出行数据 <em>原文</em> & "引号"';
   await click('addProject');await fill('name',title);
   await fill('path',join(fx.root,'项目 A'));await submit('projects');
@@ -65,11 +84,20 @@ try{
   await page.reload();await has('已收录');
   if(process.env.PREVIEW_OUT)await page.screenshot({path:join(process.env.PREVIEW_OUT,'real-workspace.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});
-  for(const name of ['projects','rules','skills','tools','outputs']){
+  for(const name of ['projects','rules','skills','tools','outputs','guide']){
     await click(name);
+    await page.locator('nav [data-action="'+name+'"].active').waitFor();
     await page.waitForFunction(()=>!document.querySelector('main').innerText.includes('读取中'));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+name);
   }
+  const chapters=await page.locator('.guideMenu button').all();
+  assert.equal(chapters.length,8);
+  for(const chapter of chapters){
+    await chapter.click();
+    assert.equal(await chapter.getAttribute('aria-current'),'true');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'guide chapter overflow');
+  }
+  if(process.env.PREVIEW_OUT)await page.screenshot({path:join(process.env.PREVIEW_OUT,'guide-mobile.png'),fullPage:true});
   await click('projects');await click('unbind:'+b.id);await submit('unbind');await has('关联一个工具');
   assert.equal((await fx.post('agent/reports',report,key,null)).status,403);
   assert.deepEqual(errors,[]);

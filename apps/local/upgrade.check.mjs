@@ -86,6 +86,22 @@ try{
   await page.fill('[name="admin"]',admin);
   await page.click('form[data-op="login"] button');
   await click('updates');
+  if(!previous){
+    for(const [automatic,download] of [[true,true],[false,false],[true,false],[false,true]]){
+      await page.setChecked('[name=automatic]',automatic);
+      await page.setChecked('[name=download]',download);
+      const saved=page.waitForResponse(r=>r.url().endsWith('/updateSettings'));
+      await page.click('form[data-op="upd-settings"] button');
+      assert.equal((await saved).status(),200);
+      await page.locator('.updateGrid:not([inert])').waitFor();
+      assert.equal(await page.isChecked('[name=automatic]'),automatic);
+      assert.equal(await page.isChecked('[name=download]'),download);
+      assert.equal(await page.locator('.downloadPaused').isVisible(),!automatic&&download);
+    }
+    await page.reload();await click('updates');
+    assert.equal(await page.isChecked('[name=automatic]'),false);
+    assert.equal(await page.isChecked('[name=download]'),true);
+  }
   await click('upd-backup');
   await page.getByText('本机备份已完成').waitFor();
   const status=await manage('updateStatus');
@@ -105,6 +121,15 @@ try{
   assert.equal(next,v2);
   assert.equal(readJSON(join(home,'current.json')).version,v2);
   checkCli(url2);
+  if(!previous){
+    const restored=await call(url2,key2,'updateStatus');
+    assert.deepEqual([restored.automatic,restored.autoDownload],[false,true]);
+  }
+  await page.goto(url2);
+  await page.fill('[name="admin"]',key2);
+  await page.click('form[data-op="login"] button');
+  await click('guide');
+  await page.getByText('接入第一个项目').waitFor();
   assert.deepEqual(errors,[]);
   await browser.close();
   console.log('Upgrade OK: signed ZIP, browser confirmation, backup, restart, stable CLI and narrow screen');

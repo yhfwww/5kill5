@@ -16,6 +16,7 @@ const assets=new Map([
   ['/library.js',['web/library.js','text/javascript']],
   ['/library.css',['web/library.css','text/css']],
   ['/updates.js',['web/updates.js','text/javascript']],
+  ['/guide.js',['web/guide.js','text/javascript']],
   ['/base.css',['prototype/style.css','text/css']],
   ['/local.css',['web/local.css','text/css']]
 ]);

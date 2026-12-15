@@ -99,11 +99,15 @@ export function updateService({db,dir,root,request=download,now=Date.now,offline
       switch(op){
         case 'updateCheck':await check(false);break;
         case 'updateAuto':await check(true);break;
-        case 'updateSettings':
+        case 'updateSettings':{
           requireValue(typeof data.automatic==='boolean'&&typeof data.autoDownload==='boolean','更新偏好无效');
-          settings.automatic=data.automatic;
-          settings.autoDownload=!!root&&data.automatic&&data.autoDownload;
-          persist();break;
+          // Remember the download choice while scheduled checks are paused.
+          // Source checkouts share the data directory but have no download switch.
+          const next={...settings,automatic:data.automatic,autoDownload:root?data.autoDownload:settings.autoDownload};
+          saveJSON(config,next);
+          Object.assign(settings,next);
+          break;
+        }
         case 'updateSkip':
         case 'updateLater':
           requireValue(status().available?.version===data.version&&data.version,'版本已变化，请刷新');
