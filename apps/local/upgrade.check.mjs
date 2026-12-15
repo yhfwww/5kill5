@@ -73,6 +73,16 @@ try{
   const checkCli=base=>assert.equal(JSON.parse(execFileSync(process.execPath,[auth.cli,'query','project'],
     {encoding:'utf8',env:{...env,FIVEKILL5_PORT:new URL(base).port,FIVEKILL5_TOKEN:auth.token}})).project_id,p);
   checkCli(url);
+  const grant=(base,key)=>call(base,key,'mcpAccess',{id,read:true,report:false});
+  let mcp=previous?null:await grant(url,admin);
+  async function checkMcp(base,token,status){
+    const res=await fetch(base+'/mcp/'+id,{method:'POST',headers:{'Content-Type':'application/json',
+      Authorization:'Bearer '+token,Accept:'application/json, text/event-stream'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_project'}})});
+    assert.equal(res.status,status);
+    if(status===200)assert.equal((await res.json()).result.structuredContent.project_id,p);
+  }
+  if(mcp)await checkMcp(url,mcp.token,200);
   const {rules:[r]}=await manage('global',{id:a});
   const {planId}=await manage('rulePlan',{id:a,scope:'global',ruleId:r.ruleId,digest:r.digest,text:'新内容'});
   await manage('ruleApply',{planId,confirmed:true});
@@ -121,6 +131,12 @@ try{
   assert.equal(next,v2);
   assert.equal(readJSON(join(home,'current.json')).version,v2);
   checkCli(url2);
+  await checkMcp(url2,auth.token,403);
+  if(previous){
+    assert.equal((await call(url2,key2,'state')).bindings[0].mcp_read,0);
+    mcp=await grant(url2,key2);
+  }
+  await checkMcp(url2,mcp.token,200);
   if(!previous){
     const restored=await call(url2,key2,'updateStatus');
     assert.deepEqual([restored.automatic,restored.autoDownload],[false,true]);
@@ -153,6 +169,7 @@ try{
   assert.ok(existsSync(join(last.backup,'workspace.db')));
   assert.equal((await call(url3,key3,'state')).projects[0].name,'回归项目');
   checkCli(url3);
+  await checkMcp(url3,mcp.token,200);
   console.log('Rollback OK: rejected failing migration, restored original data, prior version and credentials');
   }
 }finally{

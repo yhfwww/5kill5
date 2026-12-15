@@ -21,7 +21,7 @@ try{
   await has('添加第一个项目');
   await click('guide');await has('接入第一个项目');
   const search=page.getByRole('searchbox',{name:'搜索使用文档'});
-  assert.equal(await page.locator('.guideMenu button').count(),8);
+  assert.equal(await page.locator('.guideMenu button').count(),9);
   if(process.env.PREVIEW_OUT)await page.screenshot({path:join(process.env.PREVIEW_OUT,'guide.png'),fullPage:true});
   await search.fill('junction');
   await has('让多个工具共用一份技能');
@@ -53,6 +53,27 @@ try{
   await has('本次授权凭据');
   const key=await page.inputValue('#issued');
   await click('close');
+  await click('mcp:'+b.id);
+  await click('mcpRecommendations:'+b.id);
+  await fill('configured','docs, calendar');
+  await fill('missing','notes');
+  await submit('mcpRecommendations');await has('推荐 MCP（3）');
+  await page.check('[name="read"]');
+  await submit('mcpAccess');await has('MCP 凭据已生成');
+  const mcpKey=await page.inputValue('#mcpIssued');
+  assert.ok(mcpKey&&mcpKey!==key);
+  const config=await page.textContent('#mcpConfig');
+  assert.ok(config.includes('/mcp/'+b.id)&&!config.includes(mcpKey)&&config.includes('bearer_token_env_var'));
+  await click('close');await page.reload();await has('MCP 查询');
+  await click('mcp:'+b.id);
+  assert.ok(await page.isChecked('[name=read]'));
+  assert.equal(await page.locator('#mcpIssued').count(),0);
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('dialog summary').click();
+  assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:1366,height:900});
+  if(process.env.PREVIEW_OUT)await page.screenshot({path:join(process.env.PREVIEW_OUT,'mcp.png')});
+  await click('mcpRevoke:'+b.id);await submit('mcpRevoke');await has('MCP 关闭');
   await click('rules');await has('AGENTS.md');await click('view:0');await has('项目要求');await click('close');
   await click('tools');await has('技能包');await click('view:0');await has('全局核对 <em>原文</em>');
   assert.equal(await page.locator('dialog em').count(),0);
@@ -91,7 +112,7 @@ try{
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+name);
   }
   const chapters=await page.locator('.guideMenu button').all();
-  assert.equal(chapters.length,8);
+  assert.equal(chapters.length,9);
   for(const chapter of chapters){
     await chapter.click();
     assert.equal(await chapter.getAttribute('aria-current'),'true');

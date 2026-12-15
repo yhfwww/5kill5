@@ -2,7 +2,7 @@
 
 2026-12-13 · 第 6 轮 · Codex 使用 req-clarifier 整理 · [现状分析](01-current-state.md) · [本机设计与双工具试验](03-local-design.md) · [架构与实施计划](04-implementation.md)
 
-**后续需求**　2026-12-15 已确认[MCP 与凭据管理范围](06-mcp-credentials.md)。5KILL5 自身提供 MCP Server 已列入[未来待办](../../TODO.md)。两项均尚未开发。
+**进度**　2026-12-15 已确认[第三方 MCP 与凭据管理范围](06-mcp-credentials.md)，尚待开发。v0.4.0 已实现独立的[本机 MCP Server](07-mcp-server.md)，见[验收清单](../../TODO.md)。
 
 **一句话定位：集中管理项目规则、技能和产物。**
 

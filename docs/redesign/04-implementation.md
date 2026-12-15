@@ -1,6 +1,6 @@
 # 5KILL5 本机版架构与实施计划
 
-后续扩展请先阅读 [MCP 与凭据管理需求定稿](06-mcp-credentials.md)。用户自行启动 Agent。未来向 Agent 提供的本机 MCP Server 见[独立待办与验收条件](../../TODO.md)。
+后续扩展请先阅读 [MCP 与凭据管理需求定稿](06-mcp-credentials.md)。用户自行启动 Agent。v0.4.0 向 Agent 提供的本机 MCP Server 见[接入指南](07-mcp-server.md)及[独立验收清单](../../TODO.md)。
 
 2026-12-13 · 对应[需求规格 v1.3](02-product-plan.md) · [工具差异和验收样例](03-local-design.md) · [可交互原型](../../apps/local/prototype/index.html)
 

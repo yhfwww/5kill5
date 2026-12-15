@@ -8,6 +8,7 @@ import { Failure,requireValue } from './files.mjs';
 import {dataRoot} from '../boot/common.mjs';
 import {bounded,updateService,version} from './updates.mjs';
 import {limit} from './update-package.mjs';
+import {serveMcp} from './mcp.mjs';
 
 const assets=new Map([
   ['/', ['web/index.html','text/html']],
@@ -17,6 +18,7 @@ const assets=new Map([
   ['/library.css',['web/library.css','text/css']],
   ['/updates.js',['web/updates.js','text/javascript']],
   ['/guide.js',['web/guide.js','text/javascript']],
+  ['/mcp.js',['web/mcp.js','text/javascript']],
   ['/base.css',['prototype/style.css','text/css']],
   ['/local.css',['web/local.css','text/css']]
 ]);
@@ -55,6 +57,8 @@ export async function start({dir,port=5515,root=null,updater={},managed=false}){
     try{
       requireValue(req.headers.host===host,'无效的服务地址',403);
       requireValue(active,'服务重启中',503);
+      const mcp=/^\/mcp\/([0-9a-f-]{36})$/.exec(req.url);
+      if(mcp)return await serveMcp(req,res,api,mcp[1],version,()=>active);
       const asset=assets.get(req.url);
       if(asset&&req.method==='GET'){
         const content=readFileSync(new URL('../'+asset[0],import.meta.url));

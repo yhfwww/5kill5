@@ -1,3 +1,4 @@
+import {mcpPanel,recommendations} from './mcp.js';
 const $=selector=>document.querySelector(selector);
 const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>entities[c]);
@@ -99,8 +100,9 @@ function overview(items){
     ${links.map(b=>{
       const a=tool(b.agent_id);
       return `<div class="row"><div class="entry"><b>${escape(a.name)}</b><small>${escape(a.home_key)}</small><div class="tags">
-        ${tag(b.query_enabled?'可查询':'查询关闭',b.query_enabled?'ok':'')}${tag(b.report_enabled?'可上报':'上报关闭',b.report_enabled?'ok':'')}</div></div>
-        <div class="buttons">${button('access:'+b.id,'权限与凭据')}${button('unbind:'+b.id,'解绑','link')}</div></div>`;
+        ${tag(b.query_enabled?'CLI 可查询':'CLI 查询关闭',b.query_enabled?'ok':'')}${tag(b.report_enabled?'CLI 可上报':'CLI 上报关闭',b.report_enabled?'ok':'')}
+        ${tag('MCP '+([b.mcp_read&&'查询',b.mcp_report&&'上报'].filter(Boolean).join(' · ')||'关闭'),b.mcp_read||b.mcp_report?'ok':'')}</div></div>
+        <div class="buttons">${button('access:'+b.id,'CLI 权限与凭据')}${button('mcp:'+b.id,'MCP 接入')}${button('unbind:'+b.id,'解绑','link')}</div></div>`;
     }).join('')||empty('关联一个工具，查看项目规则与推荐技能。')}
     ${available.length?`<form data-op="bind"><label>选择已登记的工具<select name="agent">${available.map(a=>option(a.id,a.name+' · '+a.home_key)).join('')}</select></label><button>关联工具</button></form>`:''}
     <div class="hint">关联后允许管理台读取项目内的规则和技能。Agent 查询和上报权限默认关闭。</div></section>
@@ -120,7 +122,7 @@ function itemRows(items,actions){
 }
 function outputs(items){
   return `<div class="grid"><section>${heading('产物建议',tag('人工确认','warn'))}
-    ${itemRows(items.filter(i=>i.decision!=='accepted'),true)}<p class="hint">通过已授权的本机 CLI 上报。收录前会重新核对文件指纹。</p></section>
+    ${itemRows(items.filter(i=>i.decision!=='accepted'),true)}<p class="hint">通过已授权的 CLI 或 MCP 上报。收录前会重新核对文件指纹。</p></section>
     <section>${heading('正式成果',tag('仅索引'))}${itemRows(items.filter(i=>i.decision==='accepted'),false)}</section></div>`;
 }
 
@@ -256,10 +258,23 @@ async function previewRule(index,changes){
     'applyRule:'+plan.planId,changes.restore?'确认恢复':'确认保存');
   if(!changes.restore)modal.querySelector('[data-action^="backRule:"]').draft=plan.after;
 }
+function showMcp(id,mode,issued){
+  const b=bindings().find(b=>b.id===id);
+  mcpPanel({escape,check,button,dialog},project(),tool(b.agent_id),b,mode,issued);
+  modal.scrollTop=0;
+}
 async function action(btn){
   const [op,id]=btn.dataset.action.split(':');
   if(op==='close')return modal.close();
   if(op==='lock'||!admin)return lock();
+  if(['mcp','mcpRecommendations','mcpRevoke'].includes(op))return showMcp(id,op);
+  if(op==='copyMcp'){
+    try{
+      await navigator.clipboard.writeText($('#mcpConfig').textContent);
+      if($('#mcpCopyStatus'))$('#mcpCopyStatus').textContent='配置已复制，不含凭据';
+    }catch{if($('#mcpCopyStatus'))$('#mcpCopyStatus').textContent='请手动选择配置并复制'}
+    return;
+  }
   if(op.startsWith('upd-'))return updates.action(op);
   if(op.startsWith('lib-'))return library.action(btn);
   if(Object.hasOwn(tabs,op)){page=op;return render()}
@@ -287,7 +302,7 @@ async function action(btn){
   if(op==='restoreRule')return previewRule(id,{restore:btn.dataset.action.split(':')[2]});
   if(op==='access'){
     const b=bindings().find(b=>b.id===id);
-    return dialog('权限与凭据',`<p>${escape(project().name)} · ${escape(tool(b.agent_id).name)}</p>
+    return dialog('CLI 权限与凭据',`<p>${escape(project().name)} · ${escape(tool(b.agent_id).name)}</p>
       ${check('read','允许只读查询',b.query_enabled)}${check('report','允许提交完工建议',b.report_enabled)}
       <p>保存会使旧凭据立即失效。开启任一权限将生成新凭据，仅显示一次。权限不包含审批或修改文件。</p>`,'access:'+id,'保存权限');
   }
@@ -317,6 +332,20 @@ async function submit(form){
   if(op==='cwd'){cwd=values.cwd.trim()||'.';return render()}
   if(op.startsWith('upd-'))return updates.submit(op,id,form);
   if(op.startsWith('lib-'))return library.submit(op,id,form);
+  if(op==='mcpAccess'||op==='mcpRevoke'){
+    const read=!!values.read,report=!!values.report;
+    if(op==='mcpAccess'&&!read&&!report)throw Error('请至少勾选一项权限，或使用「撤销 MCP 访问」');
+    const result=await api('mcpAccess',{id,read,report});
+    if(result.token)showMcp(id,op,result.token);
+    else{modal.close();notify('MCP 访问已撤销')}
+    return render();
+  }
+  if(op==='mcpRecommendations'){
+    await api(op,{id,items:recommendations(values)});
+    await render();
+    showMcp(id,'mcp');
+    return;
+  }
   if(op==='planRule')return previewRule(id,{text:values.text});
   if(op==='applyRule'){
     await api('ruleApply',{planId:id,confirmed:true});

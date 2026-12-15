@@ -22,7 +22,7 @@ test('v2 upgrade keeps registrations and backs up the old database only once',as
   for(let i=0;i<2;i++){
     const db=openStore(dir);
     try{
-      assert.equal(db.prepare('PRAGMA user_version').get().user_version,5);
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version,6);
       assert.equal(db.prepare('SELECT skill_dirs FROM agents WHERE id=?').get('old').skill_dirs,'[]');
       assert.equal(db.prepare('SELECT * FROM saved_skills').all().length,0);
     }finally{db.close()}

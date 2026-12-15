@@ -1,7 +1,7 @@
 {
   "name": "5kill5",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "launcher": 1,
   "description": "5KILL5 local agent workspace, rules, skills and deliverables",
   "type": "module",
@@ -13,7 +13,7 @@
     "local:dev": "node apps/local/server/index.mjs",
     "local:package": "node scripts/package-windows.mjs",
     "local:cli": "node apps/local/cli/index.mjs",
-    "local:test": "node --test apps/local/schema.test.mjs apps/local/service.test.mjs apps/local/rules.test.mjs apps/local/library.test.mjs apps/local/hub.test.mjs apps/local/opencode.test.mjs apps/local/updates.test.mjs services/api/error.test.mjs",
+    "local:test": "node --test apps/local/schema.test.mjs apps/local/service.test.mjs apps/local/rules.test.mjs apps/local/library.test.mjs apps/local/hub.test.mjs apps/local/opencode.test.mjs apps/local/mcp.test.mjs apps/local/updates.test.mjs services/api/error.test.mjs",
     "local:upgrade:check": "node apps/local/upgrade.check.mjs",
     "local:check": "node apps/local/local.check.mjs && node apps/local/library.check.mjs",
     "local:preview:check": "node apps/local/preview.check.mjs"

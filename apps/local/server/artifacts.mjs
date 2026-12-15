@@ -19,17 +19,21 @@ export function listItems(db,project){
     });
 }
 
-export function submit(db,binding,project,body){
+export function submit(db,binding,project,body,channel='cli'){
   requireValue(body.schema_version===1&&body.project_id===project.id&&body.tool===binding.kind,
     '项目或工具与授权不符',403);
   const task=field(body.task_id),report=field(body.report_id),summary=field(body.summary);
   requireValue(Array.isArray(body.items)&&body.items.length<=32,'每次最多上报 32 项');
-  const digest=hash(JSON.stringify(body));
+  // MCP and CLI may serialize the same report with different property order.
+  const digest=hash(JSON.stringify({schema_version:1,project_id:project.id,tool:binding.kind,
+    task_id:body.task_id,report_id:body.report_id,summary:body.summary,
+    items:body.items.map(i=>({path:i?.path,kind:i?.kind,reason:i?.reason}))}));
   const prior=db.prepare('SELECT payload_digest FROM reports WHERE binding_id=? AND task_key=? AND report_key=?')
     .get(binding.id,task,report);
   const receipt={report_id:report,count:body.items.length};
   if(prior){
-    requireValue(prior.payload_digest===digest,'相同报告编号已有不同内容',409);
+    requireValue(prior.payload_digest===digest||prior.payload_digest===hash(JSON.stringify(body)),
+      '相同报告编号已有不同内容',409);
     return {...receipt,duplicate:true};
   }
   const seen=new Set();
@@ -44,8 +48,8 @@ export function submit(db,binding,project,body){
   });
   return transaction(db,()=>{
     const reportId=id();
-    db.prepare(`INSERT INTO reports(id,binding_id,project_id,task_key,report_key,payload_digest,title)
-      VALUES(?,?,?,?,?,?,?)`).run(reportId,binding.id,project.id,task,report,digest,summary);
+    db.prepare(`INSERT INTO reports(id,binding_id,project_id,task_key,report_key,payload_digest,title,channel)
+      VALUES(?,?,?,?,?,?,?,?)`).run(reportId,binding.id,project.id,task,report,digest,summary,channel);
     for(const item of items){
       const file=db.prepare(`INSERT INTO files(id,path_key,display_path,digest,size_bytes,availability)
         VALUES(?,?,?,?,?,'present') ON CONFLICT(path_key) DO UPDATE SET
