@@ -18,9 +18,12 @@ try{
   await page.goto(fx.app.url);
   await fill('admin',fx.app.admin);await submit('login');
   await has('添加第一个项目');
-  await click('addProject');await fill('name','调研 · 出行数据');
+  const title='调研 · 出行数据 <em>原文</em> & "引号"';
+  await click('addProject');await fill('name',title);
   await fill('path',join(fx.root,'项目 A'));await submit('projects');
   await has('项目关联');
+  assert.equal(await page.locator('main h1').textContent(),title);
+  assert.equal(await page.locator('main em').count(),0);
   await click('addAgent');await fill('path',join(fx.root,'codex'));await submit('agents');
   await submit('bind');
   await has('权限与凭据');

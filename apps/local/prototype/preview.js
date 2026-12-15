@@ -1,7 +1,8 @@
 'use strict';
 // All interactions are in-memory. No file readers, network calls or host integration.
 const $ = selector => document.querySelector(selector);
-const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const escapeText = value => String(value).replace(/[&<>"']/g,c=>entities[c]);
 const icons = {
   projects:'M3 6h7l2 2h9v12H3z M3 11h18',
   rules:'M5 3h10l4 4v14H5z M9 11h6 M9 15h5 M14 3v5h5',
@@ -31,7 +32,7 @@ function impact(){
 }
 const icon=(key,size=18)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[key]}"/></svg>`;
 const badge=name=>`<span class="agent ${name==='DSH'?'dsh':''}"><i>${name==='DSH'?'D':'›_'}</i>${name}</span>`;
-const btn=(action,label,cls='')=>`<button class="${cls}" data-action="${action}">${label}</button>`;
+const btn=(action,label,cls='')=>`<button class="${escapeText(cls)}" data-action="${escapeText(action)}">${label}</button>`;
 const bar=(label,extra='')=>`<div class="bar"><h2>${label}</h2>${extra}</div>`;
 const pill=(text,cls='')=>`<span class="pill ${cls}">${text}</span>`;
 const check=(id,text,value=false)=>`<label class="check"><input type="checkbox" id="${id}" ${value?'checked':''}> ${text}</label>`;
@@ -67,8 +68,9 @@ function notify(text) {
   timer=setTimeout(()=>$('#notice').textContent='',2800);
 }
 function openDialog(title,body,action,label){
-  modal.innerHTML=bar(`<span id="dialogTitle">${title}</span>`,btn('close','关闭','link'))+body+
+  modal.innerHTML=bar('<span id="dialogTitle"></span>',btn('close','关闭','link'))+body+
     (action?`<footer>${btn('close','取消')}${btn(action,label,'primary')}</footer>`:'');
+  $('#dialogTitle').textContent=title;
   if(!modal.open) modal.showModal();
 }
 function navigate(next){
@@ -313,8 +315,9 @@ let draft='';
 document.addEventListener('click',event=>{
   const action=event.target.closest('[data-action]')?.dataset.action;
   if(!action)return;
-  if(action in pages)return navigate(action);
+  if(Object.hasOwn(pages,action))return navigate(action);
   const [cmd,arg]=action.split('-');
+  if(['tool','enroll','access','accessSave','recommend','saveRecommendations','deploy'].includes(cmd)&&!tools.includes(arg))return;
   switch(cmd){
     case 'bindings':return navigate('bindings');
     case 'tool':activeTool=arg;return navigate('tools');

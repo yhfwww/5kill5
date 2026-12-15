@@ -41,7 +41,7 @@ function sampleBundle(name,version,root,project){
 }
 function viewSkill(index){
   const s=catalog[index];
-  openDialog(escapeText(s.name),`<p>${escapeText(s.source)} · v${s.version}</p>
+  openDialog(s.name,`<p>${escapeText(s.source)} · v${s.version}</p>
     <div class="skillRoot"><div><strong>SKILL.md</strong>${pill('只读样例','ok')}</div>
       <code>${escapeText(skillPath(s))}/SKILL.md</code></div>
     <pre id="skillMarkdown" tabindex="0" aria-label="SKILL.md 原文"></pre>

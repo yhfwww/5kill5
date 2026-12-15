@@ -154,9 +154,16 @@ try {
   await click('skills');await click('recommend-Codex');await page.fill('#extraSkill','demo');
   await click('saveRecommendations-Codex');await has('未发现');
   await click('projects');await click('create');
-  await page.fill('#name','第二个项目');await page.fill('#path','D:/Demo2');await page.check('#Codex');await click('add');
+  const literal='第二个项目 <em>原文</em> & "引号"';
+  await page.fill('#name',literal);await page.fill('#path','D:/Demo2');await page.check('#Codex');await click('add');
+  assert.equal(await page.locator('main h1').textContent(),literal);
+  await click('skills');await click('recommend-Codex');
+  assert.ok((await page.locator('dialog p').first().textContent()).includes(literal));
+  assert.equal(await page.locator('dialog em,main em').count(),0);
+  await click('close');await click('projects');
   await absent('demo');
   await click('tools');await has('独立全局规则');await has('已关联 2 个项目');
+  await has(literal);assert.equal(await page.locator('main em').count(),0);
   await click('projects');await page.selectOption('#switch','0');
   await has('demo');
   await click('bindings');await click('bind');await page.uncheck('#Codex');await click('bindSave');

@@ -1,6 +1,7 @@
 const $=selector=>document.querySelector(selector);
-const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const button=(action,title,cls='')=>`<button type="button" data-action="${action}" class="${cls}">${title}</button>`;
+const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const escape=value=>String(value??'').replace(/[&<>"']/g,c=>entities[c]);
+const button=(action,title,cls='')=>`<button type="button" data-action="${escape(action)}" class="${escape(cls)}">${title}</button>`;
 const heading=(title,extra='')=>`<div class="bar"><h2>${title}</h2>${extra}</div>`;
 const tag=(text,style='')=>`<span class="pill ${style}">${escape(text)}</span>`;
 const empty=text=>`<div class="empty">${text}</div>`;
@@ -45,7 +46,7 @@ function lock(){
 }
 function dialog(title,body,op='',submit='保存'){
   modal.innerHTML=heading(`<span id="dialogTitle">${escape(title)}</span>`,button('close','关闭','link'))+
-    (op?`<form data-op="${op}">${body}<p id="error" role="alert"></p><footer>${button('close','取消')}<button class="primary">${submit}</button></footer></form>`:body);
+    (op?`<form data-op="${escape(op)}">${body}<p id="error" role="alert"></p><footer>${button('close','取消')}<button class="primary">${escape(submit)}</button></footer></form>`:body);
   if(!modal.open)modal.showModal();
 }
 modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()});
@@ -82,7 +83,7 @@ function toolsView(a,data){
         <p class="sub">仅列已登记目录中的本机文件，工具能否加载还需核实。</p>${library?button('lib-sources:'+a.id,'修改技能来源','link'):''}${fileList(data.skills,'skills')}${warnings(data)}</section>
     </div><div class="stack"><section>${heading('全局规则',tag(a.name))}${ruleList(data.rules,{scope:'global',id:a.id})}</section>
       <section>${heading('关联项目')}${state.bindings.filter(b=>b.agent_id===aid).map(b=>`<div class="row">${escape(state.projects.find(p=>p.id===b.project_id).name)}${button('open:'+b.project_id,'进入','link')}</div>`).join('')||empty('尚未关联项目')}
-      ${button('removeAgent:'+aid,'移出管理','link danger')}</section></div></div>`;
+      ${button('removeAgent:'+a.id,'移出管理','link danger')}</section></div></div>`;
 }
 function projectHeader(){
   const p=project();
@@ -96,16 +97,16 @@ function overview(items){
   return `<div class="grid"><div class="stack"><section>${heading('项目关联',button('addAgent','＋ 添加 Agent','link'))}
     ${links.map(b=>{
       const a=tool(b.agent_id);
-      return `<div class="row"><div class="entry"><b>${a.name}</b><small>${escape(a.home_key)}</small><div class="tags">
+      return `<div class="row"><div class="entry"><b>${escape(a.name)}</b><small>${escape(a.home_key)}</small><div class="tags">
         ${tag(b.query_enabled?'可查询':'查询关闭',b.query_enabled?'ok':'')}${tag(b.report_enabled?'可上报':'上报关闭',b.report_enabled?'ok':'')}</div></div>
         <div class="buttons">${button('access:'+b.id,'权限与凭据')}${button('unbind:'+b.id,'解绑','link')}</div></div>`;
     }).join('')||empty('关联一个工具，查看项目规则与推荐技能。')}
     ${available.length?`<form data-op="bind"><label>选择已登记的工具<select name="agent">${available.map(a=>option(a.id,a.name+' · '+a.home_key)).join('')}</select></label><button>关联工具</button></form>`:''}
     <div class="hint">关联后允许管理台读取项目内的规则和技能。Agent 查询和上报权限默认关闭。</div></section>
     <section>${heading('项目设置')}<code>${escape(project().root_path)}</code>
-      <div>${button('removeProject:'+pid,'移出管理','danger link')}</div></section></div>
+      <div>${button('removeProject:'+project().id,'移出管理','danger link')}</div></section></div>
     <div class="stack"><section>${heading('推荐技能',button('skills','配置','link'))}
-      ${links.map(b=>`<div class="row"><b>${tool(b.agent_id).name}</b><div>${escape(b.recommended.join('、')||'暂无推荐')}</div></div>`).join('')||empty('尚未关联工具')}</section>
+      ${links.map(b=>`<div class="row"><b>${escape(tool(b.agent_id).name)}</b><div>${escape(b.recommended.join('、')||'暂无推荐')}</div></div>`).join('')||empty('尚未关联工具')}</section>
       <section>${heading('最近产物',button('outputs','查看全部','link'))}${itemRows(items.slice(0,4),false)}</section></div></div>`;
 }
 function itemRows(items,actions){
@@ -126,7 +127,7 @@ function inspections(rows){
   const controls=`<form data-op="cwd"><div class="buttons"><input type="text" name="cwd" aria-label="项目相对工作目录" value="${escape(cwd)}" placeholder="项目相对工作目录"><button>检查工作目录</button></div></form>`;
   return `<div class="stack">${controls}${rows.map(({b,data,global,error})=>{
     const a=tool(b.agent_id);
-    const title=heading(a.name+' · '+tabs[page],tag(page==='rules'?'预计读取':'仅配置推荐'));
+    const title=heading(escape(a.name)+' · '+tabs[page],tag(page==='rules'?'预计读取':'仅配置推荐'));
     if(error)return `<section>${title}<p class="warning">${escape(error)}</p></section>`;
     if(page==='rules')return `<section>${title}${ruleList(data.rules,{scope:'project',id:b.id,cwd})}${warnings(data)}</section>`;
     const candidates=data.candidates||[...data.skills,...global.skills];
@@ -280,7 +281,7 @@ async function action(btn){
   if(op==='restoreRule')return previewRule(id,{restore:btn.dataset.action.split(':')[2]});
   if(op==='access'){
     const b=bindings().find(b=>b.id===id);
-    return dialog('权限与凭据',`<p>${escape(project().name)} · ${tool(b.agent_id).name}</p>
+    return dialog('权限与凭据',`<p>${escape(project().name)} · ${escape(tool(b.agent_id).name)}</p>
       ${check('read','允许只读查询',b.query_enabled)}${check('report','允许提交完工建议',b.report_enabled)}
       <p>保存会使旧凭据立即失效。开启任一权限将生成新凭据，仅显示一次。权限不包含审批或修改文件。</p>`,'access:'+id,'保存权限');
   }
@@ -351,8 +352,16 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.name==='kind')el.form.elements.path.value=state.defaults[el.value];
-  if(el.dataset.switch==='project'){pid=el.value;cwd='.'}
-  if(el.dataset.switch==='agent')aid=el.value;
+  if(el.dataset.switch==='project'){
+    const selected=state.projects.find(p=>p.id===el.value);
+    if(!selected)return;
+    pid=selected.id;cwd='.';
+  }
+  if(el.dataset.switch==='agent'){
+    const selected=tool(el.value);
+    if(!selected)return;
+    aid=selected.id;
+  }
   if(el.dataset.switch)render().catch(reportError);
 });
 render().catch(reportError);

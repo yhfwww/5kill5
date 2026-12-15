@@ -92,11 +92,8 @@ export default {
       }
 
       return json({ error: "not_found", path: url.pathname }, { status: 404 });
-    } catch (error) {
-      return json({
-        error: "internal_error",
-        message: error instanceof Error ? error.message : String(error)
-      }, { status: 500 });
+    } catch {
+      return json({ error: "internal_error", message: "服务暂时不可用，请稍后重试" }, { status: 500 });
     }
   }
 };
