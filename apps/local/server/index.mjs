@@ -14,6 +14,7 @@ const assets=new Map([
   ['/', ['web/index.html','text/html']],
   ['/app.js',['web/app.js','text/javascript']],
   ['/hub.js',['web/hub.js','text/javascript']],
+  ['/plugins.js',['web/plugins.js','text/javascript']],
   ['/library.js',['web/library.js','text/javascript']],
   ['/library.css',['web/library.css','text/css']],
   ['/updates.js',['web/updates.js','text/javascript']],
@@ -28,7 +29,8 @@ async function json(req){
   let size=0;
   for await(const chunk of req){
     size+=chunk.length;
-    requireValue(size<=(req.url==='/local/v1/manage/rulePlan'?4*1024*1024:128*1024),'请求过大',413);
+    const max=req.url==='/local/v1/agent/pluginConfirm'?45*1024*1024:req.url==='/local/v1/manage/rulePlan'?4*1024*1024:128*1024;
+    requireValue(size<=max,'请求过大',413);
     chunks.push(chunk);
   }
   let data;
@@ -73,18 +75,19 @@ export async function start({dir,port=5515,root=null,updater={},managed=false}){
       if(group==='manage'){
         requireValue(req.headers.origin==='http://'+host&&auth==='Bearer '+admin,'请使用启动窗口中的管理码',403);
       }else{
-        requireValue(!req.headers.origin&&['query','reports'].includes(op)&&auth?.startsWith('Bearer '),'仅限已授权的本机 CLI',403);
+        requireValue(!req.headers.origin&&['query','reports','pluginInspect','pluginConfirm'].includes(op)&&auth?.startsWith('Bearer '),'仅限已授权的本机 CLI',403);
       }
       const upload=group==='manage'&&op==='updateUpload';
-      if(upload)requireValue(req.headers['content-type']==='application/zip','请上传 ZIP 文件',415);
-      const data=upload?await bounded(req,limit):await json(req);
+      const importing=group==='manage'&&op==='pluginImport';
+      if(upload||importing)requireValue(req.headers['content-type']==='application/zip','请上传 ZIP 文件',415);
+      const data=importing?{id:req.headers['x-dsh-agent'],bytes:await bounded(req,70*1024*1024)}:upload?await bounded(req,limit):await json(req);
       requireValue(active,'服务重启中',503);
       if(group==='manage'&&op==='state'&&!autoTimer){
         updates.tick();
         autoTimer=setInterval(updates.tick,3600000);
         autoTimer.unref();
       }
-      const result=group==='agent'?api.request(op,auth.slice(7),data):
+      const result=group==='agent'?(op.startsWith('plugin')?api.plugins(op,data,auth.slice(7)):api.request(op,auth.slice(7),data)):
         op.startsWith('update')&&op!=='updateAuto'?await updates.handle(op,data):api.manage(op,data);
       if(group==='manage'&&op==='state'){
         const {notify,available,busy}=updates.status();

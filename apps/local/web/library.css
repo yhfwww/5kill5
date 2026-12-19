@@ -18,6 +18,13 @@ textarea[name=custom]{min-height:80px}
 .shelfRow>.buttons{max-width:290px}
 #installOptions .review span{min-width:0}
 .tabs{flex-wrap:wrap}
+.pluginShelf details{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:13px}
+.pluginShelf summary{color:var(--green);cursor:pointer}
+.pluginRow{gap:14px;overflow-wrap:anywhere}
+.pluginRow .entry{flex:1 1 230px}
+.pluginRow .buttons{flex-wrap:wrap;max-width:100%}
+.pluginRow .tags{display:flex;flex-wrap:wrap;gap:5px}
+.pluginRow small{color:#536965}
 @media(max-width:800px){
 .shelfRow{grid-template-columns:auto minmax(0,1fr);align-items:start}
 .shelfRow>.buttons{grid-column:2}

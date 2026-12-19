@@ -1,4 +1,5 @@
 import {mcpPanel,recommendations} from './mcp.js';
+import {createPlugins} from './plugins.js';
 const $=selector=>document.querySelector(selector);
 const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>entities[c]);
@@ -22,10 +23,11 @@ function notify(text){
   $('#notice').textContent=text;
   timer=setTimeout(()=>$('#notice').textContent='',3600);
 }
-async function api(op,data={}){
+async function api(op,data={},agentId){
   const upload=data instanceof File;
   const response=await fetch('/local/v1/manage/'+op,{
-    method:'POST',headers:{'Content-Type':upload?'application/zip':'application/json',Authorization:'Bearer '+admin},body:upload?data:JSON.stringify(data)
+    method:'POST',headers:{'Content-Type':upload?'application/zip':'application/json',Authorization:'Bearer '+admin,
+      ...(agentId?{'X-DSH-Agent':agentId}:{})},body:upload?data:JSON.stringify(data)
   });
   const result=await response.json();
   if(response.status===403){lock();throw Error(result.error)}
@@ -74,9 +76,11 @@ function locations(data){
   return data.locations.map(l=>`<div class="skillRoot"><div><code>${escape(l.path)}</code>${escape(l.state)}</div></div>`).join('');
 }
 const warnings=data=>data.warnings.map(text=>`<p class="warning">${escape(text)}</p>`).join('');
+const plugins=createPlugins({api,button,tag,heading,escape,textInput,check,dialog,notify,render,empty});
 function toolsView(a,data){
   const header=`<div class="headline"><div><h1>Agent 代理工具</h1><p class="sub">${escape(a.home_key)}</p></div>
-    <div class="buttons">${selectList(state.agents,aid,'agent',a=>a.name+' · '+a.home_key)}${button('addAgent','＋ 添加 Agent','primary')}</div></div>`+(library?.toolTabs()||'');
+    <div class="buttons">${selectList(state.agents,aid,'agent',a=>a.name+' · '+a.home_key)}${button('addAgent','＋ 添加 Agent','primary')}</div></div>`+(library?.toolTabs(a.kind)||'');
+  if(a.kind==='dsh'&&library?.toolPage==='plugins')return header+plugins.page(a,data);
   if(library?.toolPage==='settings')return header+library.settings(a);
   if(library?.toolPage==='installed')return header+library.toolsSkills(data,a);
   if(library?.toolPage==='globalRules')return header+`<section>${heading('全局规则',tag(a.name))}${ruleList(data.rules,{scope:'global',id:a.id})}</section>`;
@@ -197,7 +201,7 @@ async function render(){
   }
   if(page==='tools'){
     if(!aid){view.innerHTML=`<section class="empty"><h2>登记第一个 Agent</h2><p>只检查你选择的工具主目录和可选共享目录。</p><div class="buttons">${button('addAgent','＋ 添加 Agent','primary')}</div></section>`;return}
-    const data=await api('global',{id:aid});
+    const data=await api(tool(aid).kind==='dsh'&&library?.toolPage==='plugins'?'pluginList':'global',{id:aid});
     if(revision===renderId)view.innerHTML=toolsView(tool(aid),data);
     return;
   }
@@ -276,6 +280,7 @@ async function action(btn){
     return;
   }
   if(op.startsWith('upd-'))return updates.action(op);
+  if(op.startsWith('plug-'))return plugins.action(op.slice(5),id);
   if(op.startsWith('lib-'))return library.action(btn);
   if(Object.hasOwn(tabs,op)){page=op;return render()}
   if(op==='refresh')return render();
@@ -331,6 +336,7 @@ async function submit(form){
   }
   if(op==='cwd'){cwd=values.cwd.trim()||'.';return render()}
   if(op.startsWith('upd-'))return updates.submit(op,id,form);
+  if(op.startsWith('plug-'))return plugins.submit(op.slice(5),id,form);
   if(op.startsWith('lib-'))return library.submit(op,id,form);
   if(op==='mcpAccess'||op==='mcpRevoke'){
     const read=!!values.read,report=!!values.report;

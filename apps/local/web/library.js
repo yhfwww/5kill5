@@ -11,7 +11,13 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
   const hub=createHubUI({api,link,path,heading,empty,escape,option,tag,textInput,dialog,render,notify,choose,preview,sig});
   let tab='saved',cache,scan,toolsTab='overview',transfer;
   const nav=(id,title)=>link(id,title,tab===id?'active':'');
-  const toolTabs=()=>`<div class="tabs">${[['overview','概览'],['installed','技能包'],['globalRules','全局规则'],['settings','来源设置']].map(([k,v])=>link('tool:'+k,v,toolsTab===k?'active':'')).join('')}</div>`;
+  const toolTabs=kind=>{
+    if(kind!=='dsh'&&toolsTab==='plugins')toolsTab='overview';
+    const tabs=[['overview','概览'],['installed','技能包']];
+    if(kind==='dsh')tabs.push(['plugins','我的插件']);
+    tabs.push(['globalRules','全局规则'],['settings','来源设置']);
+    return `<div class="tabs">${tabs.map(([k,v])=>link('tool:'+k,v,toolsTab===k?'active':'')).join('')}</div>`;
+  };
   const settings=(a)=>`<section>${heading('技能来源',link('sources:'+a.id,'修改来源'))}
     <h3>工具主目录</h3>${path(a.home_key)}
     <h3>共享主目录</h3>${a.shared_path?path(a.shared_path):'<p>未授权</p>'}
@@ -42,7 +48,7 @@ export function createLibrary({api,button,heading,empty,escape,option,tag,textIn
   function toolsSkills(data,a){
     return `<section>${heading('技能包',link('sources:'+a.id,'修改来源','link'))}
       ${data.locations.map(l=>`<div class="skillRoot"><b>${escape(l.source)}</b> · ${escape(l.state)}${path(l.path)}</div>`).join('')}
-      ${a.kind==='dsh'?'<p class="hint">按文件来源预计同层顺序。尚未接入 DSH 预设、插件及内置清单，无法验证最终生效项。</p>':''}
+      ${a.kind==='dsh'?'<p class="hint">按文件来源预计同层顺序。用户插件见「我的插件」。预设、插件提供的技能和内置技能未参与加载判断。</p>':''}
       ${a.kind==='opencode'?'<p class="hint">OpenCode v2 按路径确定技能 ID。只按已授权目录预计生效顺序，未核实宿主开关、远程来源和运行时权限。</p>':''}
       ${data.warnings.map(w=>`<p class="warning">${escape(w)}</p>`).join('')}
       ${hub.links(data.links)}${liveList(data.skills)} </section>`;

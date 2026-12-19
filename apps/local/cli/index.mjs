@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 
 async function run(){
   const [command,type]=process.argv.slice(2);
+  if(command==='plugin'){
+    const {plugin}=await import('./plugin.mjs');
+    return plugin(process.argv.slice(3));
+  }
   const token=process.env.FIVEKILL5_TOKEN;
   if(!token||!['query','report'].includes(command))throw Error('请设置 FIVEKILL5_TOKEN，并使用 query <查询类型> 或 report < 报告.json');
   const port=Number(process.env.FIVEKILL5_PORT||5515);

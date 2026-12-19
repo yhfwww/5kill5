@@ -43,11 +43,11 @@ function runtimeFiles(){
   const path='5KILL5-v0.1.0-windows-x64/runtime/';
   return {exe:files[path+'node.exe'],license:files[path+'LICENSE.txt']};
 }
-export function build(privateKey,{version,override={}}={}){
+export function build(privateKey,{version,override={},trial=false}={}){
   const pkg=readJSON(join(root,'package.json'));
   version??=pkg.version;
   if(!validVersion(version))throw Error('需要 x.y.z 版本号');
-  const outer=assetName(version).slice(0,-4)+'/';
+  const outer=assetName(version).slice(0,-4)+(trial?'-trial/':'/');
   const base=outer+'versions/'+version+'/';
   const entries={};
   function add(src,target){
@@ -78,10 +78,13 @@ export function build(privateKey,{version,override={}}={}){
   add('apps/local/boot',outer+'boot');
   entries[outer+'boot/release-public.pem']=Buffer.from(createPublicKey(privateKey).export({type:'spki',format:'pem'}));
   entries[outer+'current.json']=Buffer.from(JSON.stringify({version}));
-  entries[outer+'README.txt']=Buffer.from('\ufeff'+readFileSync(join(root,'scripts/windows-readme.txt'),'utf8').replace(/\r?\n/g,'\r\n'));
+  const guide=trial?'windows-trial.txt':'windows-readme.txt';
+  entries[outer+'README.txt']=Buffer.from('\ufeff'+readFileSync(join(root,'scripts',guide),'utf8').replace(/\r?\n/g,'\r\n'));
   entries[outer+'start-local.cmd']=Buffer.from([
-    '@echo off','setlocal','chcp 65001 >nul','cd /d "%~dp0"',
+    '@echo off','setlocal DisableDelayedExpansion','chcp 65001 >nul','cd /d "%~dp0"',
     'title 5KILL5','set "NODE_USE_ENV_PROXY=1"',
+    ...(trial?['title 5KILL5 - Local Trial','set "FIVEKILL5_OFFLINE=1"',
+      'set "FIVEKILL5_PORT=15515"','set "FIVEKILL5_DATA=%~dp0trial-data"']:[]),
     '"%~dp0versions\\'+version+'\\runtime\\node.exe" "%~dp0boot\\launcher.mjs"',
     'if errorlevel 1 pause','endlocal',''].join('\r\n'));
   return signedZip(entries,privateKey);
@@ -94,10 +97,13 @@ if(import.meta.main){
     writeFileSync(publisher,protect(privateKey.export({type:'pkcs8',format:'der'}),'Protect'),{flag:'wx'});
     console.log('已生成当前 Windows 用户专用的发布密钥',publisher);
   }else{
-    const key=signingKey(),version=readJSON(join(root,'package.json')).version;
-    const zip=build(key);
+    const trial=process.argv.includes('--trial');
+    const key=trial?generateKeyPairSync('ed25519').privateKey:signingKey();
+    const version=readJSON(join(root,'package.json')).version;
+    const zip=build(key,{trial});
     authenticate(zip,createPublicKey(key));
-    const name=assetName(version),dest=join(root,'dist','v'+version);
+    const name=trial?assetName(version).replace('.zip','-trial.zip'):assetName(version);
+    const dest=join(root,'dist','v'+version+(trial?'-trial':''));
     mkdirSync(dest,{recursive:true});
     writeFileSync(join(dest,name),zip);
     writeFileSync(join(dest,'SHA256SUMS.txt'),sha256(zip)+'  '+name+'\n');

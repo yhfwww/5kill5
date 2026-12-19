@@ -8,6 +8,7 @@ import { transaction } from './storage.mjs';
 import { ruleEditor } from './rules.mjs';
 import { skillLibrary } from './library.mjs';
 import { resolveLocal } from './metadata.mjs';
+import { dshPlugins } from './dsh-plugins.mjs';
 
 export const secret=()=>randomBytes(32).toString('base64url');
 const labels={codex:'Codex',dsh:'DSH',opencode:'OpenCode'};
@@ -30,6 +31,7 @@ export function workspace(db,dir,root=null){
   const binding=id=>get('SELECT * FROM active_bindings WHERE id=?',id);
   const editor=ruleEditor(db,dir,{binding,agent,project});
   const library=skillLibrary(db,dir,{binding,agent,project});
+  const plugins=dshPlugins(db,{agent,cli:root?path.join(root,'boot','cli.mjs'):fileURLToPath(new URL('../cli/index.mjs',import.meta.url)),runtime:process.execPath});
   function sourceSettings(data,home,kind){
     const shared=data.shared?directory(data.shared):null;
     const claude=kind==='opencode'&&data.claude?directory(data.claude):null;
@@ -73,6 +75,7 @@ export function workspace(db,dir,root=null){
     });
   }
   function manage(op,data){
+    if(op.startsWith('plugin'))return plugins(op,data);
     switch(op){
       case 'state':return {
         projects:db.prepare("SELECT * FROM projects WHERE status='active' ORDER BY rowid").all(),
@@ -222,7 +225,7 @@ export function workspace(db,dir,root=null){
     }
     throw new Failure('不支持该查询');
   }
-  return {manage,request,mcpGrant,mcpQuery:(b,type)=>execute(b,'query',{type},true),
+  return {manage,request,plugins,mcpGrant,mcpQuery:(b,type)=>execute(b,'query',{type},true),
     mcpReport:(b,args)=>execute(b,'reports',{schema_version:1,project_id:b.project_id,tool:b.kind,
       task_id:args.task_id,report_id:args.report_id,summary:args.summary,items:args.items},true)};
 }

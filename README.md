@@ -22,6 +22,8 @@ Windows 使用 Node.js 24.16 或更高的 24.x 版本。双击 [start-local.cmd]
 
 ## 产品规划与待办
 
+- v0.5.0 源码版新增 [DSH 我的插件与配套 Skill](apps/local/README.md#dsh-我的插件)。按工具全局管理用户安装或开发的插件，支持原包备份、安装目录重封、源码快照与 ZIP 迁移。不含内置插件，不依赖项目绑定。详见[设计与隔离试验](docs/redesign/08-dsh-plugin-management.md)。
+
 - [MCP 与凭据管理需求定稿](docs/redesign/06-mcp-credentials.md) · 已确认范围，等待开发指令。用户自行启动 Agent。
 - [本机 MCP Server 验收清单](TODO.md) · 与管理第三方 MCP 分开验收。
 

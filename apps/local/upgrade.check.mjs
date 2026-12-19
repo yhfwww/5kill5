@@ -55,7 +55,8 @@ try{
   const call=async(base,key,op,data={})=>{
     const zip=Buffer.isBuffer(data);
     const res=await fetch(base+'/local/v1/manage/'+op,{method:'POST',
-      headers:{Origin:base,Authorization:'Bearer '+key,'Content-Type':zip?'application/zip':'application/json'},
+      // ZIP builds can outlive an idle connection in this test process.
+      headers:{Connection:'close',Origin:base,Authorization:'Bearer '+key,'Content-Type':zip?'application/zip':'application/json'},
       body:zip?data:JSON.stringify(data)});
     const value=await res.json();
     if(!res.ok)throw Error(value.error);
@@ -67,6 +68,18 @@ try{
   writeFileSync(join(agent,'AGENTS.md'),'原文');
   const {id:p}=await manage('projects',{name:'回归项目',path:project});
   const {id:a}=await manage('agents',{kind:'dsh',path:agent});
+  if(!previous){
+    await manage('pluginScan',{id:a,enabled:true});
+    const pluginGrant=await manage('pluginGrant',{id:a,enabled:true});
+    assert.equal(pluginGrant.cli,join(home,'boot/cli.mjs'));
+    assert((await manage('pluginSkill',{id:a})).bytes);
+  }
+  async function checkPlugins(base,key){
+    if(previous)return;
+    const list=await call(base,key,'pluginList',{id:a});
+    assert.ok(list.enabled&&list.authorized);
+    assert((await call(base,key,'pluginSkill',{id:a})).bytes);
+  }
   const {id}=await manage('bind',{agent:a,project:p});
   const auth=await manage('access',{id,read:true,report:false});
   assert.equal(auth.cli,join(home,'boot/cli.mjs'));
@@ -131,6 +144,7 @@ try{
   assert.equal(next,v2);
   assert.equal(readJSON(join(home,'current.json')).version,v2);
   checkCli(url2);
+  await checkPlugins(url2,key2);
   await checkMcp(url2,auth.token,403);
   if(previous){
     assert.equal((await call(url2,key2,'state')).bindings[0].mcp_read,0);
@@ -169,6 +183,7 @@ try{
   assert.ok(existsSync(join(last.backup,'workspace.db')));
   assert.equal((await call(url3,key3,'state')).projects[0].name,'回归项目');
   checkCli(url3);
+  await checkPlugins(url3,key3);
   await checkMcp(url3,mcp.token,200);
   console.log('Rollback OK: rejected failing migration, restored original data, prior version and credentials');
   }
