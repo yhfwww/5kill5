@@ -1,5 +1,6 @@
 import {mcpPanel,recommendations} from './mcp.js';
 import {createPlugins} from './plugins.js';
+import {createConnections} from './connections.js';
 const $=selector=>document.querySelector(selector);
 const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>entities[c]);
@@ -35,6 +36,7 @@ async function api(op,data={},agentId){
   return result;
 }
 function lock(){
+  connections.stop();
   ++renderId;
   sessionStorage.removeItem('admin');
   admin=state=null;
@@ -77,6 +79,7 @@ function locations(data){
 }
 const warnings=data=>data.warnings.map(text=>`<p class="warning">${escape(text)}</p>`).join('');
 const plugins=createPlugins({api,button,tag,heading,escape,textInput,check,dialog,notify,render,empty});
+const connections=createConnections({api,button,tag,escape,dialog,notify,render,getState:()=>state});
 function toolsView(a,data){
   const header=`<div class="headline"><div><h1>Agent 代理工具</h1><p class="sub">${escape(a.home_key)}</p></div>
     <div class="buttons">${selectList(state.agents,aid,'agent',a=>a.name+' · '+a.home_key)}${button('addAgent','＋ 添加 Agent','primary')}</div></div>`+(library?.toolTabs(a.kind)||'');
@@ -103,6 +106,7 @@ function overview(items){
   return `<div class="grid"><div class="stack"><section>${heading('项目关联',button('addAgent','＋ 添加 Agent','link'))}
     ${links.map(b=>{
       const a=tool(b.agent_id);
+      if(a.kind==='dsh')return connections.row(a,b);
       return `<div class="row"><div class="entry"><b>${escape(a.name)}</b><small>${escape(a.home_key)}</small><div class="tags">
         ${tag(b.query_enabled?'CLI 可查询':'CLI 查询关闭',b.query_enabled?'ok':'')}${tag(b.report_enabled?'CLI 可上报':'CLI 上报关闭',b.report_enabled?'ok':'')}
         ${tag('MCP '+([b.mcp_read&&'查询',b.mcp_report&&'上报'].filter(Boolean).join(' · ')||'关闭'),b.mcp_read||b.mcp_report?'ok':'')}</div></div>
@@ -126,7 +130,7 @@ function itemRows(items,actions){
 }
 function outputs(items){
   return `<div class="grid"><section>${heading('产物建议',tag('人工确认','warn'))}
-    ${itemRows(items.filter(i=>i.decision!=='accepted'),true)}<p class="hint">通过已授权的 CLI 或 MCP 上报。收录前会重新核对文件指纹。</p></section>
+    ${itemRows(items.filter(i=>i.decision!=='accepted'),true)}<p class="hint">通过已授权的连接助手、CLI 或 MCP 上报。收录前会重新核对文件指纹。</p></section>
     <section>${heading('正式成果',tag('仅索引'))}${itemRows(items.filter(i=>i.decision==='accepted'),false)}</section></div>`;
 }
 
@@ -158,6 +162,7 @@ async function render(){
   const next=await api('state');
   if(revision!==renderId)return;
   state=next;
+  connections.watch();
   if(state.updates){
     if(!updates){
       const {createUpdates}=await import('./updates.js');
@@ -271,6 +276,7 @@ async function action(btn){
   const [op,id]=btn.dataset.action.split(':');
   if(op==='close')return modal.close();
   if(op==='lock'||!admin)return lock();
+  if(op.startsWith('conn-'))return connections.action(op.slice(5),id);
   if(['mcp','mcpRecommendations','mcpRevoke'].includes(op))return showMcp(id,op);
   if(op==='copyMcp'){
     try{
@@ -335,6 +341,7 @@ async function submit(form){
     return;
   }
   if(op==='cwd'){cwd=values.cwd.trim()||'.';return render()}
+  if(op.startsWith('conn-'))return connections.submit(op.slice(5),id,values);
   if(op.startsWith('upd-'))return updates.submit(op,id,form);
   if(op.startsWith('plug-'))return plugins.submit(op.slice(5),id,form);
   if(op.startsWith('lib-'))return library.submit(op,id,form);

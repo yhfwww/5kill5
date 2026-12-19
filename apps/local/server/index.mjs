@@ -13,6 +13,7 @@ import {serveMcp} from './mcp.mjs';
 const assets=new Map([
   ['/', ['web/index.html','text/html']],
   ['/app.js',['web/app.js','text/javascript']],
+  ['/connections.js',['web/connections.js','text/javascript']],
   ['/hub.js',['web/hub.js','text/javascript']],
   ['/plugins.js',['web/plugins.js','text/javascript']],
   ['/library.js',['web/library.js','text/javascript']],
@@ -40,7 +41,7 @@ async function json(req){
 }
 export async function start({dir,port=5515,root=null,updater={},managed=false}){
   const db=openStore(dir);
-  const api=workspace(db,dir,root);
+  const api=workspace(db,dir,root,()=>server.address().port);
   const updates=updateService({db,dir,root,...updater});
   if(managed){
     for(const [asset] of assets.values())readFileSync(new URL('../'+asset,import.meta.url));
@@ -68,12 +69,17 @@ export async function start({dir,port=5515,root=null,updater={},managed=false}){
         return res.end(content);
       }
       if(req.url==='/favicon.ico'){res.statusCode=204;return res.end()}
-      const route=/^\/local\/v1\/(manage|agent)\/([a-zA-Z]+)$/.exec(req.url);
+      const route=/^\/local\/v1\/(manage|agent|connector)\/([a-zA-Z]+)$/.exec(req.url);
       requireValue(route&&req.method==='POST','没有这个接口',404);
       const [,group,op]=route;
       const auth=req.headers.authorization;
       if(group==='manage'){
         requireValue(req.headers.origin==='http://'+host&&auth==='Bearer '+admin,'请使用启动窗口中的管理码',403);
+      }else if(group==='connector'){
+        requireValue(!req.headers.origin&&!req.headers['sec-fetch-site'],'仅限本机助手',403);
+        const body=await json(req);
+        requireValue(active,'服务重启中',503);
+        return res.end(JSON.stringify(api.connector(op,body)));
       }else{
         requireValue(!req.headers.origin&&['query','reports','pluginInspect','pluginConfirm'].includes(op)&&auth?.startsWith('Bearer '),'仅限已授权的本机 CLI',403);
       }

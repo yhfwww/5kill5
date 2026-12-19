@@ -81,6 +81,16 @@ try{
     assert((await call(base,key,'pluginSkill',{id:a})).bytes);
   }
   const {id}=await manage('bind',{agent:a,project:p});
+  if(!previous){
+    const {plan,skill}=await manage('connectInfo',{id:a});
+    await manage('connectInstall',{id:a,plan,confirmed:true});
+    const cli=join(home,'boot','cli.mjs');
+    assert.ok(readFileSync(skill,'utf8').includes(cli));
+    const status=execFileSync(join(home,'versions',version,'runtime','node.exe'),
+      [cli,'connect',join(dir,'connectors',a+'.bin'),'status'],
+      {cwd:project,encoding:'utf8',env:{...env,DSH_HOME:agent}});
+    assert.equal(JSON.parse(status).status,'disconnected');
+  }
   const auth=await manage('access',{id,read:true,report:false});
   assert.equal(auth.cli,join(home,'boot/cli.mjs'));
   const checkCli=base=>assert.equal(JSON.parse(execFileSync(process.execPath,[auth.cli,'query','project'],

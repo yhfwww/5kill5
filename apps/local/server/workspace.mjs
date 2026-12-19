@@ -9,6 +9,7 @@ import { ruleEditor } from './rules.mjs';
 import { skillLibrary } from './library.mjs';
 import { resolveLocal } from './metadata.mjs';
 import { dshPlugins } from './dsh-plugins.mjs';
+import { connections } from './connections.mjs';
 
 export const secret=()=>randomBytes(32).toString('base64url');
 const labels={codex:'Codex',dsh:'DSH',opencode:'OpenCode'};
@@ -20,7 +21,7 @@ const defaults={
   shared:path.join(homedir(),'.agents'),
   dshShared:process.env.DSH_AGENTS_HOME||path.join(homedir(),'.agents')
 };
-export function workspace(db,dir,root=null){
+export function workspace(db,dir,root=null,port=()=>5515){
   function get(sql,value){
     const row=db.prepare(sql).get(field(value));
     requireValue(row,'记录不存在或已经移出管理',404);
@@ -31,7 +32,9 @@ export function workspace(db,dir,root=null){
   const binding=id=>get('SELECT * FROM active_bindings WHERE id=?',id);
   const editor=ruleEditor(db,dir,{binding,agent,project});
   const library=skillLibrary(db,dir,{binding,agent,project});
-  const plugins=dshPlugins(db,{agent,cli:root?path.join(root,'boot','cli.mjs'):fileURLToPath(new URL('../cli/index.mjs',import.meta.url)),runtime:process.execPath});
+  const local={agent,cli:root?path.join(root,'boot','cli.mjs'):fileURLToPath(new URL('../cli/index.mjs',import.meta.url)),runtime:process.execPath};
+  const plugins=dshPlugins(db,local);
+  const connector=connections(db,dir,{...local,binding,execute,port});
   function sourceSettings(data,home,kind){
     const shared=data.shared?directory(data.shared):null;
     const claude=kind==='opencode'&&data.claude?directory(data.claude):null;
@@ -75,6 +78,7 @@ export function workspace(db,dir,root=null){
     });
   }
   function manage(op,data){
+    if(op.startsWith('connect'))return connector.manage(op,data);
     if(op.startsWith('plugin'))return plugins(op,data);
     switch(op){
       case 'state':return {
@@ -83,7 +87,8 @@ export function workspace(db,dir,root=null){
         bindings:db.prepare(`SELECT b.*,k.binding_id IS NOT NULL AS has_key,
           coalesce(m.can_read,0) AS mcp_read,coalesce(m.can_report,0) AS mcp_report FROM active_bindings b
           LEFT JOIN binding_keys k ON k.binding_id=b.id LEFT JOIN mcp_grants m ON m.binding_id=b.id`).all()
-          .map(b=>({...b,recommended:recommended(b.id),mcps:mcps(b.id)})),
+          .map(b=>({...b,recommended:recommended(b.id),mcps:mcps(b.id),
+            ...(b.kind==='dsh'?{connection:connector.overview(b)}:{})})),
         defaults,ruleEditing:true,skillLibrary:true
       };
       case 'projects':{
@@ -187,15 +192,16 @@ export function workspace(db,dir,root=null){
        WHERE k.digest=?`).get(hash(token));
     return execute(b,op,data);
   }
-  function execute(b,op,data,viaMcp=false){
+  function execute(b,op,data,channel='cli'){
+    const limited=channel!=='cli';
     requireValue(b&&(op==='reports'?b.report_enabled:b.query_enabled),'当前凭据没有此权限',403);
     const p=project(b.project_id);
-    if(op==='reports')return submit(db,b,p,data,viaMcp?'mcp':'cli');
+    if(op==='reports')return submit(db,b,p,data,channel);
     const info={project_id:p.id,name:p.name,tool:b.kind};
     if(data.type==='project')return info;
     if(data.type==='recommendations')return {...info,names:recommended(b.id)};
-    if(viaMcp&&data.type==='mcps')return {...info,names:mcps(b.id).map(m=>m.name)};
-    if(viaMcp&&data.type==='dependencies'){
+    if(limited&&data.type==='mcps')return {...info,names:mcps(b.id).map(m=>m.name)};
+    if(limited&&data.type==='dependencies'){
       const names=recommended(b.id);
       const views=names.length?[library.localView(p,b.kind,'.','skills'),library.globalView(agent(b.agent_id),'skills')]:[];
       const candidates=resolveLocal(views.flatMap(v=>v.skills),b.kind);
@@ -217,7 +223,7 @@ export function workspace(db,dir,root=null){
       const files=view[data.type].filter(x=>x.text.trim()&&
         (data.type!=='skills'||b.kind==='codex'||(!x.issues.length&&!x.incomplete)));
       const paths=files.map(x=>path.relative(p.root_path,x.path));
-      return viaMcp?{...info,paths,warning_count:view.warnings.length}:{...info,paths,warnings:view.warnings};
+      return limited?{...info,paths,warning_count:view.warnings.length}:{...info,paths,warnings:view.warnings};
     }
     if(['suggestions','artifacts'].includes(data.type)){
       return {...info,items:listItems(db,p).filter(x=>(x.decision==='accepted')===(data.type==='artifacts'))
@@ -225,7 +231,7 @@ export function workspace(db,dir,root=null){
     }
     throw new Failure('不支持该查询');
   }
-  return {manage,request,plugins,mcpGrant,mcpQuery:(b,type)=>execute(b,'query',{type},true),
+  return {manage,request,plugins,connector:connector.invoke,mcpGrant,mcpQuery:(b,type)=>execute(b,'query',{type},'mcp'),
     mcpReport:(b,args)=>execute(b,'reports',{schema_version:1,project_id:b.project_id,tool:b.kind,
-      task_id:args.task_id,report_id:args.report_id,summary:args.summary,items:args.items},true)};
+      task_id:args.task_id,report_id:args.report_id,summary:args.summary,items:args.items},'mcp')};
 }

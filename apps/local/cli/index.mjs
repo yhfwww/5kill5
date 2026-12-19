@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 
 async function run(){
   const [command,type]=process.argv.slice(2);
+  if(command==='connect'){
+    const {connect}=await import('./connect.mjs');
+    return connect(process.argv.slice(3));
+  }
   if(command==='plugin'){
     const {plugin}=await import('./plugin.mjs');
     return plugin(process.argv.slice(3));

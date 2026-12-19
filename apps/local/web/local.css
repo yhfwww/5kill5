@@ -71,6 +71,14 @@ nav .updateBadge{display:inline-block;margin:0 0 0 auto;padding:1px 6px;backgrou
   .guideArticle li{padding-left:34px}
 }
 .tags{display:flex;gap:6px;flex-wrap:wrap}
+#requests:not([hidden]){position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:14px 24px;background:var(--pale);color:var(--green)}
+.accessIdentity{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;background:#f4f7f6;border-radius:12px;padding:16px;margin:16px 0}
+.accessIdentity div{min-width:0}
+.accessIdentity small,.accessScope small{display:block;margin-top:4px;font-size:13px;color:#506261}
+label.accessScope{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);padding:14px;border-radius:10px;cursor:pointer}
+label.accessScope:has(:checked){background:var(--pale);border-color:var(--green)}
+.accessScope input{flex-shrink:0;accent-color:var(--green);width:17px;height:17px}
+@media(max-width:560px){.accessIdentity{grid-template-columns:1fr}.accessIdentity>span{display:none}}
 dialog details{margin:16px 0}
 dialog summary{cursor:pointer;color:var(--green)}
 dialog textarea[rows="2"]{height:4.5em;resize:vertical}

@@ -84,7 +84,7 @@ export function build(privateKey,{version,override={},trial=false}={}){
     '@echo off','setlocal DisableDelayedExpansion','chcp 65001 >nul','cd /d "%~dp0"',
     'title 5KILL5','set "NODE_USE_ENV_PROXY=1"',
     ...(trial?['title 5KILL5 - Local Trial','set "FIVEKILL5_OFFLINE=1"',
-      'set "FIVEKILL5_PORT=15515"','set "FIVEKILL5_DATA=%~dp0trial-data"']:[]),
+      'set "FIVEKILL5_PORT=16515"','set "FIVEKILL5_DATA=%~dp0trial-data"']:[]),
     '"%~dp0versions\\'+version+'\\runtime\\node.exe" "%~dp0boot\\launcher.mjs"',
     'if errorlevel 1 pause','endlocal',''].join('\r\n'));
   return signedZip(entries,privateKey);
